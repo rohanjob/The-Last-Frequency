@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Last Frequency</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <canvas id="world"></canvas>
+    <div id="injury"></div>
+    <section id="hud" hidden>
+      <canvas width="400" height="400" id="map"></canvas>
+      <div id="loc"></div>
+      <div id="goal"></div>
+      <div id="dot"></div>
+      <div id="action"></div>
+      <div id="stats"></div>
+      <div id="help"></div>
+      <div id="threat"></div>
+    </section>
+    <div id="message"></div>
+    <div id="film" hidden>
+      <div id="camera"></div>
+      <div id="line"></div>
+      <small>SPACE &nbsp; SKIP</small>
+    </div>
+    <section id="cover">
+      <div id="art"></div>
+      <canvas id="rain"></canvas>
+      <div id="title">
+        <div class="band">
+          <span class="red"></span> FM &nbsp; 87.5 &nbsp; MHz
+          <canvas id="wave" width="290" height="50"></canvas>
+        </div>
+        <h1>THE LAST<br />FREQUENCY</h1>
+        <p>Some signals were never meant to be heard.</p>
+        <nav>
+          <button id="start" disabled>Connecting…</button><button id="continue" disabled>Continue</button
+          ><button id="chapters">Chapters</button><button id="settings">Settings</button
+          ><button id="controls">Controls</button>
+        </nav>
+      </div>
+      <footer>
+        <span
+          ><svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="1.6"
+          >
+            <path d="M3 15V11a9 9 0 0118 0v4M3 13h4v8H5a2 2 0 01-2-2zM21 13h-4v8h2a2 2 0 002-2z" />
+          </svg>
+          Headphones recommended</span
+        ><span>V 1.0 &nbsp; / &nbsp; PC</span>
+      </footer>
+    </section>
+    <section id="shade" hidden><article id="panel"></article></section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
