@@ -22,6 +22,10 @@ import { build } from './render'
 import { zones, zone, missions, tier, hint, stations } from './chapters'
 import { spawn, haunt, map } from './spirits'
 import { Soundscape } from './sound'
+import { InfinityRun } from './infinity'
+import { districts } from './wilderness'
+
+let endless: InfinityRun | undefined
 
 const el = (id: string) => document.getElementById(id)!
 const show = (id: string, on: boolean) => (el(id).hidden = !on)
@@ -132,6 +136,15 @@ function titleFX(t: number) {
 }
 let engine: Awaited<ReturnType<typeof build>>
 function menu() {
+  if (endless) {
+    endless.save()
+    endless.dispose()
+    endless = undefined
+    audio.exploring = false
+    p = fresh()
+    h = new Hunter()
+    spirits = spawn(p)
+  }
   drama.stop()
   mode = 'menu'
   held.clear()
@@ -205,8 +218,63 @@ function finishClip() {
   if (clip === 'lab') say('Reverse the digits of 91.6 MHz.', 7)
 }
 function save() {
+  if (endless) {
+    endless.save()
+    return
+  }
   localStorage.setItem(saveKey, JSON.stringify(p))
 }
+function enterInfinity() {
+  audio.start()
+  h = new Hunter()
+  const load = InfinityRun.saved()
+  endless = new InfinityRun(engine.wilderness(), h, load, cue, say)
+  audio.exploring = true
+  p = endless.p
+  spirits = [endless.ghost]
+  scare = injury = cutTime = lure = stepTime = 0
+  audio.whisper = p.time + 14
+  resume()
+  say(
+    load
+      ? 'Journey restored • Tab for your field map'
+      : 'Find the green signal. Press E to recruit a survivor.',
+    5,
+  )
+}
+function atlas() {
+  if (!endless) return
+  const run = endless
+  panel(
+    'INFINITY   /   ' +
+      Math.abs(Math.round(p.x)) +
+      (p.x < 0 ? ' W   ' : ' E   ') +
+      Math.abs(Math.round(p.z)) +
+      (p.z > 0 ? ' S' : ' N'),
+    'Field map',
+    '<canvas id="atlas" width="880" height="320"></canvas><p>Red • Doctor　 Blue • Iris　 Green • Survivor<br>Amber • Door　 Gold • Beacon　 Rings • 20 m<br>Choose a nearby destination. You can keep walking beyond the 10 km valley.</p>',
+    [
+      ...districts.map((d, i): Choice => [
+        d,
+        () => {
+          run.route(i)
+          resume()
+        },
+      ]),
+      [
+        'Clear beacon',
+        () => {
+          run.route(-1)
+          resume()
+        },
+      ],
+      ['Back', resume],
+    ],
+    'bag',
+  )
+  run.atlas(el('atlas') as HTMLCanvasElement)
+}
+addEventListener('pagehide', () => endless?.save())
 function begin(load = false, chapter = -1) {
   audio.start()
   capture()
@@ -304,6 +372,27 @@ function resume() {
   capture()
 }
 function pause() {
+  if (endless) {
+    endless.save()
+    panel(
+      endless.location,
+      'Journey paused',
+      '<p>Saved separately from the campaign. ' +
+        endless.joined.length +
+        ' survivors found • ' +
+        endless.catches +
+        ' encounters.<br>Return through Infinity Mode to continue.</p>',
+      [
+        ['Resume', resume],
+        ['Field map', atlas],
+        ['Settings', () => options(false)],
+        ['Controls', () => controls(false)],
+        ['Main menu', menu],
+      ],
+      'pause',
+    )
+    return
+  }
   panel(
     zones[zone(p.stage)] + '   /   ' + area(p),
     'Paused',
@@ -334,10 +423,10 @@ function controls(home: boolean) {
       'W A S D': 'Move',
       'Mouse / arrows': 'Look',
       'Shift / C': 'Sprint / crouch',
-      E: 'Use • hide • leave locker',
+      E: endless ? 'Recruit • door • supplies' : 'Use • hide • leave locker',
       'F / B': 'Flashlight / battery',
       'H / Q': 'Treat wounds / throw lure',
-      Tab: 'Inventory & clues',
+      Tab: endless ? 'Field map & beacons' : 'Inventory & clues',
       'Esc / P': 'Pause',
       Space: 'Skip scene',
       '0 – 9': 'Graphics stages',
@@ -704,8 +793,8 @@ function key(e: KeyboardEvent) {
   }
   held.add(k)
   if (k === 'Escape' || k === 'KeyP') pause()
-  else if (k === 'Tab') inventory()
-  else if (k === 'KeyE') use()
+  else if (k === 'Tab') endless ? atlas() : inventory()
+  else if (k === 'KeyE') endless ? endless.use() : use()
   else if (k === 'KeyC') p.crouch = !p.crouch
   else if (k === 'KeyF' && !p.hidden) {
     p.light = !p.light && p.battery > 0
@@ -722,6 +811,11 @@ function key(e: KeyboardEvent) {
     cue('click')
     say('Wounds treated')
   } else if (k === 'KeyQ' && lure <= 0 && !p.hidden) {
+    if (endless) {
+      endless.distract()
+      lure = 9
+      return
+    }
     const point = { x: p.x, z: p.z }
     for (let i = 0; i < 42; i++)
       move(point, -Math.sin(p.yaw) * 0.22, -Math.cos(p.yaw) * 0.22, p.open, 0.1)
@@ -755,6 +849,7 @@ document.addEventListener('mousemove', (e) => {
   }
 })
 el('start').onclick = () => begin()
+el('infinity').onclick = enterInfinity
 el('continue').onclick = () => begin(true)
 el('chapters').onclick = selectChapter
 el('settings').onclick = () => options(true)
@@ -787,17 +882,34 @@ function tick(dt: number) {
     r = down('KeyD') - down('KeyA'),
     walk = !!(f || r) && !p.hidden
   const run = walk && !!down('ShiftLeft') && !p.crouch && p.stamina > 0
-  const speed = (run ? 4.8 : p.crouch ? 1.26 : 2.54) * (area(p) === 'Flooded basement' ? 0.85 : 1)
+  const speed = endless
+    ? run
+      ? 6.1
+      : p.crouch
+        ? 1.5
+        : 3.2
+    : (run ? 4.8 : p.crouch ? 1.26 : 2.54) * (area(p) === 'Flooded basement' ? 0.85 : 1)
   p.stamina = Math.max(0, Math.min(100, p.stamina + dt * (run ? -7.5 : 9)))
   if (walk) {
     const a = p.yaw - Math.atan2(r, f)
-    move(p, (-Math.sin(a) * dt * speed) / 2, (-Math.cos(a) * dt * speed) / 2, p.open)
+    if (!endless) move(p, (-Math.sin(a) * dt * speed) / 2, (-Math.cos(a) * dt * speed) / 2, p.open)
     p.steps += dt * speed * 4
     stepTime -= dt
     if (stepTime <= 0) {
-      cue(area(p) === 'Flooded basement' ? 'splash' : 'step')
+      cue(!endless && area(p) === 'Flooded basement' ? 'splash' : 'step')
       stepTime = run ? 0.29 : p.crouch ? 0.68 : 0.47
     }
+  }
+  if (endless) {
+    const hit = endless.tick(dt, p.yaw - Math.atan2(r, f), speed, walk, run)
+    audio.sheltered = endless.indoor
+    scare = Math.max(0, scare - dt)
+    if (hit >= 0) {
+      scare = 0.74
+      scareKind = hit
+      injury = 0.83
+    }
+    return
   }
   if (h.state === 'chase' && range(p, h) < 1.08 && !p.hidden) injury = Math.max(injury, 0.46)
   if (p.light) {
@@ -922,7 +1034,37 @@ function draw() {
   }
   if (!engine) return
   el('hud').classList.toggle('concealed', !!p.hidden)
-  if (mode === 'play') map(p, h, spirits)
+  if (mode === 'play' && endless) {
+    endless.radar()
+    set('loc', endless.location)
+    set('goal', endless.objective)
+    set('action', endless.action ? '<kbd>E</kbd> ' + endless.action : '')
+    const d = Math.min(range(h, p), range(endless.ghost, p))
+    set('threat', d < 14 ? '● Signal   ' + Math.ceil(d) + ' m' : p.crouch ? 'Crouching' : '')
+    set(
+      'stats',
+      '✚ ' +
+        Math.ceil(p.hp) +
+        '　' +
+        (p.light ? '◉ ' : '○ ') +
+        Math.ceil(p.battery) +
+        '%　 B × ' +
+        p.cells +
+        '　 H × ' +
+        p.med +
+        '　 Party ' +
+        (endless.joined.length + 1),
+    )
+    set(
+      'help',
+      p.time < 20
+        ? 'WASD Move　 E Interact　 Tab Map　 Q Lure　 F Light　 P Pause'
+        : !locked
+          ? 'Click to look around'
+          : '',
+    )
+    el('injury').style.opacity = String(injury + (100 - p.hp) / 320)
+  } else if (mode === 'play') map(p, h, spirits)
   engine.frame(
     p,
     h,
@@ -932,6 +1074,7 @@ function draw() {
     injury,
     mode === 'play' ? scare : 0,
     scareKind,
+    endless,
   )
 }
 let last = performance.now()
@@ -961,10 +1104,14 @@ build(el('world') as HTMLCanvasElement, settings)
   .then((e) => {
     engine = e
     el('start').textContent = 'New game'
+    ;(el('infinity') as HTMLButtonElement).disabled = false
     ;(el('start') as HTMLButtonElement).disabled = false
     if (qa)
       Object.assign(window, {
         qa: {
+          get endless() {
+            return endless
+          },
           get p() {
             return p
           },

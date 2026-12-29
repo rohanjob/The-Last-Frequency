@@ -1,5 +1,7 @@
 import { clear, range, type Point, type State, type Hunter } from './game'
 export class Soundscape {
+  exploring = false
+  sheltered = false
   ctx?: AudioContext
   output!: GainNode
   noise!: AudioBuffer
@@ -54,7 +56,7 @@ export class Soundscape {
     const c = this.ctx
     if (!c) return
     const dist = pos ? range(p, pos) : 0,
-      occluded = pos && !clear(p, pos, p.open)
+      occluded = !this.exploring && pos && !clear(p, pos, p.open)
     const bus = c.createGain(),
       filter = c.createBiquadFilter()
     filter.frequency.value = occluded ? 600 : 16000
@@ -112,7 +114,7 @@ export class Soundscape {
       case 'step':
       case 'drag':
       case 'splash':
-        if (kind === 'step' && p.x > 140) {
+        if (kind === 'step' && (this.exploring ? !this.sheltered : p.x > 140)) {
           const weight = p.crouch ? 0.28 : 1
           burst(126, 48, 0.24, 0.35 * weight)
           burst(1300 + Math.sin(p.steps) * 320, 410, 0.19, 0.12 * weight, 0.018)
@@ -184,7 +186,15 @@ export class Soundscape {
     const t = c.currentTime,
       l = c.listener
     this.reverb.gain.setTargetAtTime(
-      p.x > 140 || p.z > 0 ? 0.045 : p.x > 20 && p.x < 60 ? 0.34 : 0.21,
+      this.exploring
+        ? this.sheltered
+          ? 0.26
+          : 0.045
+        : p.x > 140 || p.z > 0
+          ? 0.045
+          : p.x > 20 && p.x < 60
+            ? 0.34
+            : 0.21,
       t,
       0.45,
     )
@@ -201,7 +211,9 @@ export class Soundscape {
       0.1,
     )
     this.rain.gain.setTargetAtTime(
-      p.x > 140 || p.z > 0 || (p.x > 22 && p.z < -22) ? 0.126 : 0.013,
+      (this.exploring ? !this.sheltered : p.x > 140 || p.z > 0 || (p.x > 22 && p.z < -22))
+        ? 0.126
+        : 0.013,
       t,
       0.44,
     )

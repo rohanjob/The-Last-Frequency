@@ -139,6 +139,25 @@ nav button {
   width: max-content;
   position: relative;
 }
+#infinity:enabled {
+  color: #e9bb82;
+}
+#infinity::after {
+  content: '∞';
+  padding-left: 0.5em;
+  font:
+    1.1em Georgia,
+    serif;
+}
+#atlas {
+  width: 100%;
+  border: 1px solid #35494a;
+}
+article:has(#atlas) button {
+  display: inline-block;
+  width: 50%;
+  font-size: 16px;
+}
 nav button:focus-visible,
 nav button:hover:enabled,
 nav:not(:has(button:enabled:hover, button:focus-visible)) button:first-child {

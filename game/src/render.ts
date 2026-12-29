@@ -2,6 +2,8 @@ import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { actors } from './actors'
 import { flashlight } from './flashlight'
+import type { InfinityRun } from './infinity'
+import { Wilderness } from './wilderness'
 import { world } from './world'
 import { center, outdoors } from './chapters'
 import type { Spirit } from './spirits'
@@ -28,9 +30,9 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { time: { value: 0 }, flash: { value: 0 } },
+      uniforms: { time: { value: 0 }, flash: { value: 0 }, valley: { value: 0 } },
       vertexShader: `varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 dir;uniform float time,flash;
+      fragmentShader: `varying vec3 dir;uniform float time,flash,valley;
  float h(vec2 p){return fract(sin(dot(p,vec2(115.75,321.578)))*32741.54);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
  void main(){
@@ -41,7 +43,17 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
  float moon=clamp(dot(ray,normalize(vec3(-.38,.52,-1.))),0.,1.);
  c+=vec3(.13,.19,.24)*pow(moon,59.)*(1.-smoothstep(.32,.78,a));
  c+=vec3(.2,.3,.45)*flash*pow(a,1.4);
- gl_FragColor=vec4(mix(vec3(.06,.09,.12),c,smoothstep(.0,.37,ray.y)),1.);
+ c=mix(vec3(.06,.09,.12),c,smoothstep(.0,.37,ray.y));
+ if(valley>0.){
+  vec2 p=normalize(ray.xz);
+  c*=.36+.47*flash;
+  for(int i=0;i<3;i++){
+   vec2 s=p+float(i)*13.;
+   float ridge=.04+.28*noise(s*3.)+.092*noise(s*11.)+.034*noise(s*49.)+.014*noise(s*171.)-.062*float(i);
+   c=mix(c,vec3(.012,.025,.038)*(1.-float(i)*.31+flash*2.),1.-smoothstep(ridge-.004,ridge+.002,ray.y));
+  }
+ }
+ gl_FragColor=vec4(c,1.);
  }`,
     }),
   )
@@ -233,7 +245,7 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
  scattering+=max(0.,1.-length(q)/(.12+.42*t))*(.7+.18*sin(3.*t+clock+dir.y*7.))/(1.+t*.3);
  }
  col+=lamp*vec3(1.,.93,.82)*scattering*min(12.,d)*.00028;
- float mist=smoothstep(4.,28.,d)*exp(-abs((v.y-.5)*d+1.25)*.64);
+ float mist=smoothstep(4.,28.,d)*(1.-smoothstep(56.,90.,d))*exp(-abs((v.y-.5)*d+1.25)*.64);
  float drift=sin(dir.x*8.+clock*.42)+.5*sin(dir.y*17.+clock*.31);
  col+=vec3(.014,.023,.029)*mist*weather*(1.+.34*drift);
  }
@@ -324,7 +336,10 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     hurt: number,
     scare = 0,
     kind = 0,
+    run?: InfinityRun,
   ) {
+    site.visible = !run
+    if (run && !run.root.parent) scene.add(run.root)
     const t = p.time + ct,
       L = settings.level
     const { doctor, girl } = cast
@@ -391,13 +406,14 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
       }
     }
     const pos = camera.position.clone(),
-      outside = outdoors(pos)
-    map.update(
-      clip === 'tape' ? { ...p, x: 0 } : p,
-      t,
-      L,
-      outside || pos.z > -7 || clip === 'end' || (pos.x > 22 && pos.z < -17),
-    )
+      outside = run ? !run.indoor : outdoors(pos)
+    if (!run)
+      map.update(
+        clip === 'tape' ? { ...p, x: 0 } : p,
+        t,
+        L,
+        outside || pos.z > -7 || clip === 'end' || (pos.x > 22 && pos.z < -17),
+      )
     cast.update(t, clip ? ct * 4 : h.stride, h.windup > 0 ? Math.sin((h.windup / 0.45) * Math.PI) : 0)
     for (const [s, obj] of [
       [map.ds, doctor],
@@ -408,21 +424,34 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
       s.position.z = obj.position.z
     }
     const flash = L >= 8 && (t % 18 < 0.22 || Math.abs((t % 18) - 0.42) < 0.05)
-    for (const obj of [camera, doctor, girl, ...shades]) {
-      obj.position.x *= 2
-      obj.position.z *= 2
-    }
+    if (run) {
+      camera.position.y += run.height
+      girl.position.y = run.girlY
+      doctor.position.y = run.doctorY
+    } else
+      for (const obj of [camera, doctor, girl, ...shades]) {
+        obj.position.x *= 2
+        obj.position.z *= 2
+      }
     clouds.position.copy(camera.position)
     clouds.visible = outside
     clouds.material.uniforms.time.value = t
+    clouds.material.uniforms.valley.value = run ? 1 : 0
     clouds.material.uniforms.flash.value = flash ? 1 : 0
     fog.color.set(outside ? (flash ? 0x9cb7cb : 0x394f64) : 0x192833)
     if (pos.x > 140) fog.color.set(flash ? 0x89969f : pos.x > 180 ? 0x323444 : 0x1c3239)
     fog.density = L >= 7 ? (pos.x > 140 ? 0.049 : outside ? 0.029 : 0.038) : 0.018
     sky.intensity = L < 3 ? 1.45 : outside ? 0.68 : 0.39
     moon.intensity = outside ? (flash ? 2.8 : 0.72) : 0.055
+    if (run) {
+      fog.color.set(flash && outside ? 0x8699aa : outside ? 0x1a2b36 : 0x0d151c)
+      fog.density = outside ? 0.036 : 0.054
+      sky.intensity = outside ? 0.31 : 0.13
+      moon.intensity = outside ? (flash ? 3 : 0.32) : 0.025
+    }
     const on = (p.light && !p.hidden && !clip) || ['girl', 'doctor', 'lab', 'tape'].includes(clip)
     torch.intensity = on ? (p.battery < 16 && Math.sin(t * 43) > 0.65 ? 5 : clip ? 6 : 15) : 0
+    if (run) torch.intensity *= 1.55
     camera.getWorldDirection(vec)
     hand(t, p.steps, on && !clip && !scare, p.battery, settings.bob)
     torch.position.copy(camera.position)
@@ -430,21 +459,25 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     torch.target.position.copy(camera.position).addScaledVector(vec, 9)
     renderer.shadowMap.autoUpdate = L >= 3 && settings.quality > 0 && budget < 2 && on
     torch.castShadow = L >= 3 && settings.quality > 0 && budget < 2
-    const nearest = map.lamps.slice().sort((a, b) => range(pos, a) - range(pos, b))
+    const nearest = (run ? run.lamps : map.lamps).slice().sort((a, b) => range(pos, a) - range(pos, b))
     lights.forEach((l, i) => {
       const a = nearest[i]
-      l.position.set(2 * a.x, a.y, 2 * a.z)
+      if (!a) {
+        l.intensity = 0
+        return
+      }
+      l.position.set(run ? a.x : 2 * a.x, a.y, run ? a.z : 2 * a.z)
       l.color.set(a.color)
       const failing = a.z === -16 && Math.sin(t * 1.74) + Math.cos(t * 4.24) > 1.32
       l.intensity = L >= 3 ? 1.85 * a.power * (failing ? 0.15 : 1 + 0.029 * Math.sin(8 * t + a.x)) : 0
     })
-    water.visible = pos.x > 22 && L >= 5
+    water.visible = !run && pos.x > 22 && L >= 5
     water.material.uniforms.time.value = t
     if (p.hidden && !clip) {
       camera.position.y = 1.45
     }
     mirror.position.x = 2 * center(pos.x)
-    mirror.visible = L >= 5 && settings.quality > 0 && budget === 0
+    mirror.visible = !run && L >= 5 && settings.quality > 0 && budget === 0
     mat.uniforms.wet.value =
       pos.x > 140 ? 0.24 : outside || (pos.x > 22 && pos.x < 60 && pos.z > -12) ? 1 : 0
     mat.uniforms.clock.value = L >= 8 ? t : 0
@@ -452,6 +485,10 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     dust.visible = L >= 8 && !outside
     rain.position.set(2 * pos.x, 0, 2 * pos.z)
     dust.position.set(2 * pos.x + Math.sin(t * 0.21), Math.sin(t * 0.38) - 3, 2 * pos.z)
+    if (run) {
+      rain.position.set(pos.x, run.height - 3, pos.z)
+      dust.position.set(pos.x + Math.sin(t * 0.21), run.height - 3, pos.z)
+    }
     dust.material.opacity = on ? 0.34 : 0.09
     if (rain.visible) {
       for (let j = 0; j < pts.length; j += 6) {
@@ -510,6 +547,7 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
       })
     : undefined
   return {
+    wilderness: () => new Wilderness(map.library),
     resize,
     frame,
     adapt,

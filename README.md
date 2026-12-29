@@ -4,8 +4,19 @@ A first-person survival horror game built with Three.js, TypeScript and Web Audi
 
 ![The approach to Halden Institute in the rain](docs/halden.jpg)
 
-**30 stages · 3 chapters · 2 endings**
+**30 stages · 3 chapters · 2 endings · Infinity Mode**
+
 Contains sudden scares, lightning, flickering lights and loud sounds. Start at a comfortable volume.
+
+## Infinity Mode
+
+Choose **Infinity Mode** on the title screen to start or resume a separate, endless journey. The Halden relay sits between the forest to the north, Ashford to the east, a cemetery to the west and ridges to the south. Terrain streams in as you move, including beyond 10 km. The distance counter shows how far you have walked.
+
+- Press **Tab** to pause and place a gold beacon. The small radar points north and has 20 m rings. Iris is blue and the doctor is red. Both can pass through walls.
+- Walk up to a green signal and press **E** to invite a survivor. Survivors bring first aid, warn you and help you recover. Up to six companions follow your actual footsteps on screen. Additional recruits count toward the party.
+- Press **E** at a front door. Take the stairs on the east side from south to north. Search the west desk on each floor for supplies.
+- **Q** diverts the ghosts for six seconds. Crouch with the light off to reduce detection. The flashlight slowly recharges when switched off.
+- Getting caught can cause a blackout, but your journey continues. Position, party, doors, found supplies and beacon save automatically. Pursuers reposition when you resume.
 
 ## Run locally
 
@@ -53,6 +64,7 @@ Follow the gold diamond. Green markers show hiding places. Red, blue and violet 
 | [game/src/main.ts](game/src/main.ts) | Menus, controls, checkpoints, cutscenes and endings |
 | [game/src/game.ts](game/src/game.ts), [chapters.ts](game/src/chapters.ts), [spirits.ts](game/src/spirits.ts) | Collision, pursuit, missions and radar |
 | [game/src/world.ts](game/src/world.ts), [render.ts](game/src/render.ts), [flashlight.ts](game/src/flashlight.ts) | Environments, lighting, weather and first-person equipment |
+| [game/src/infinity.ts](game/src/infinity.ts), [wilderness.ts](game/src/wilderness.ts), [travellers.ts](game/src/travellers.ts) | Endless exploration, terrain streaming, radar and survivors |
 | [game/src/figures.ts](game/src/figures.ts), [actors.ts](game/src/actors.ts) | Character geometry, animation and optional local model loading |
 | [game/src/sound.ts](game/src/sound.ts), [drama.ts](game/src/drama.ts) | Spatial effects, music and dialogue |
 | [game/public](game/public) | Runtime textures, artwork and narration |
@@ -65,6 +77,7 @@ Run `npm run dev` for local development. After editing, run `npm run build` befo
 
 ```sh
 npm test
+node game/tests/infinity.mjs
 node game/tests/audio.mjs
 node game/tests/live.mjs
 node game/tests/shots.mjs

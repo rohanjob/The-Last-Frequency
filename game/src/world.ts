@@ -1187,6 +1187,7 @@ export async function world(scene: T.Scene) {
   const ds = shadow(0, 0, 2.8, 3.9),
     gs = shadow(0, 0, 1.1, 0.8)
   return {
+    library: { maps, leaf: materials.leaf },
     lamps,
     ds,
     gs,
