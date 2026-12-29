@@ -81,6 +81,11 @@ The campaign test walks through all 30 stages, checks chapter locks, restores ch
 
 The visual pass uses ideas 3, 4, 7, 8, 12, 14, 16, 17, 18, 23, 25, 27, 32, 33, 34, 38, 41, 42, 57, 61, 63, 65, 71, 72, 73, 85, 87, 88, 90, 93 and 97 from the supplied Make It Realistic guide. The visibility test adapts its Look.check function. The portable builder uses Vite to handle imports before embedding assets.
 
+## Contributors
+
+- **Saiteja Epuri** — game concept, creative direction and playtesting.
+- **OpenAI Codex** — AI-assisted development, including gameplay, rendering, audio integration and automated tests.
+
 ## Assets and credits
 
 The public game builds its characters from original geometry. Optional private character files, credentials, local exports and dependencies are excluded from Git. The artwork was created with OpenAI image generation. Voices use synthesized speech. The project uses Three.js, fflate, IBM Plex Mono and Oswald. See [third-party notices](game/licenses).
