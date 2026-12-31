@@ -478,6 +478,20 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     const flash = L >= 8 && (t % 18 < 0.22 || Math.abs((t % 18) - 0.42) < 0.05)
     if (run) {
       camera.position.y += run.height
+      const ride = run.ride
+      if (ride) {
+        // Keep the eye above the handlebars or windshield even on steep slopes.
+        camera.position
+          .set(0, ride.bike ? 1.41 : 1.35, ride.bike ? 0.31 : -0.55)
+          .applyQuaternion(ride.root.quaternion)
+          .add(ride.root.position)
+        camera.rotation.set(
+          T.MathUtils.clamp(p.pitch, -0.48, 0.42) + ride.pitch,
+          p.yaw,
+          ride.bank * 0.55 + (ride.bike ? ride.steer * 0.1 : 0),
+          'YXZ',
+        )
+      }
       girl.position.y = run.girlY
       doctor.position.y = run.doctorY
     } else
@@ -514,10 +528,19 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     torch.intensity = on ? (p.battery < 16 && Math.sin(t * 43) > 0.65 ? 5 : clip ? 6 : 15) : 0
     if (run) torch.intensity *= 1.55
     camera.getWorldDirection(vec)
-    hand(t, p.steps, on && !clip && !scare, p.battery, settings.bob)
+    hand(t, p.steps, on && !clip && !scare && !run?.ride, p.battery, settings.bob)
+    torch.distance = run?.ride ? 38 : 21
+    if (run?.ride) torch.intensity *= 3.1
     torch.position.copy(camera.position)
     torch.position.y -= 0.12
     torch.target.position.copy(camera.position).addScaledVector(vec, 9)
+    if (run?.ride) {
+      const reach = run.ride.bike ? 0.95 : 2.52
+      torch.position.x -= Math.sin(p.yaw) * reach
+      torch.position.z -= Math.cos(p.yaw) * reach
+      torch.position.y += Math.sin(run.ride.pitch) * reach - 0.28
+      torch.target.position.copy(torch.position).addScaledVector(vec, 13)
+    }
     renderer.shadowMap.autoUpdate = L >= 3 && settings.quality > 0 && budget < 2 && on
     torch.castShadow = L >= 3 && settings.quality > 0 && budget < 2
     const nearest = (run ? run.lamps : map.lamps).slice().sort((a, b) => range(pos, a) - range(pos, b))

@@ -10,7 +10,11 @@ Contains sudden scares, lightning, flickering lights and loud sounds. Start at a
 
 ## Infinity Mode
 
-Choose **Infinity Mode** on the title screen to start or resume a separate, endless journey. The Halden relay sits between the forest to the north, Ashford to the east, a cemetery to the west and ridges to the south. Terrain streams in as you move, including beyond 10 km. The distance counter shows how far you have walked.
+Choose **Infinity Mode** on the title screen to start or resume a separate, endless journey. The Halden relay sits between Blackpine forest to the north, Ashford to the east, a cemetery to the west and ridges to the south. A second urban district lies southwest beyond the cemetery. Terrain streams in as you move, including beyond 10 km. The distance counter includes walking, cycling and driving.
+
+- At the relay, the red Crimson GT is on your left and the yellow mountain bike is on your right. Look for the second coupe in Ashford and a second bike on Widow Ridge. Cars appear in cyan and bikes in purple on the map.
+- Approach a vehicle and press **E**. Use **W/S** to accelerate or reverse, **A/D** to steer, **Space** to brake and **E** to get off once stopped. Parking locations save with the journey. Watch the road for apparitions.
+- Head east to St. Agnes Emergency or select **Abandoned hospital** on the map. Open the front door, read the patient register at the west desk, then climb the east stairs to find the tape at the upstairs desk. Both wards are accessible. The isolation block above them is sealed.
 
 - Press **Tab** to pause and place a gold beacon. The small radar points north and has 20 m rings. Iris is blue and the doctor is red. Both can pass through walls.
 - Walk up to a green signal and press **E** to invite a survivor. Survivors bring first aid, warn you and help you recover. Up to six companions follow your actual footsteps on screen. Additional recruits count toward the party.
@@ -109,5 +113,7 @@ The visual pass uses ideas 3, 4, 7, 8, 12, 14, 16, 17, 18, 23, 25, 27, 32, 33, 3
 - **OpenAI Codex** — AI-assisted development, including gameplay, rendering, audio integration and automated tests.
 
 ## Assets and credits
+
+Five scenery models were generated with [Tripo AI](https://www.tripo3d.ai). The cedar and dead oak use simplified meshes with custom vertex colors and wood surface detail. The wreck, wheelchair and cemetery angel have embedded color textures. See the [model credits](game/licenses/Tripo.txt). The drivable vehicles are built in [vehicles.ts](game/src/vehicles.ts). Run `node game/tests/road.mjs` after building to exercise driving, cycling, save restoration and the hospital mission.
 
 The public game builds its characters from original geometry. Optional private character files, credentials, local exports and dependencies are excluded from Git. The artwork was created with OpenAI image generation. Voices use synthesized speech. The project uses Three.js, fflate, IBM Plex Mono and Oswald. See [third-party notices](game/licenses).

@@ -12,25 +12,43 @@ export const hash = (i: number, j: number) => {
   v = Math.imul(v ^ (v >>> 16), 2246822507)
   return ((v ^ (v >>> 13)) >>> 0) / 4294967296
 }
-export const districts = ['Blackpine', 'Hollow Acre', 'Ashford City', 'Widow Ridge', 'Halden Outpost']
+export const districts = [
+  'Blackpine',
+  'Hollow Acre',
+  'Ashford City',
+  'Widow Ridge',
+  'Halden Outpost',
+  'Abandoned hospital',
+]
 export function district(i: number, j: number) {
   if (i === 0 && j === 0) return 4
+  if (i === 3 && j === 0) return 5
+  if (i >= 1 && i <= 8 && j >= -2 && j <= 1) return 2
+  if (i >= -7 && i <= 0 && j < 0 && j >= -10) return 0
+  if (i >= -10 && i <= -6 && j >= 1 && j <= 4) return i === -8 && j === 2 ? 5 : 2
   if (Math.abs(i) <= 3 && Math.abs(j) <= 3) {
     if (i >= 1 && j >= -1 && j <= 1) return 2
     if (i < 0 && j === 0) return 1
     return j > 0 ? 3 : 0
   }
   const v = hash(Math.floor(i / 4), Math.floor(j / 4))
+  if (v >= 0.56 && v < 0.77 && i % 4 === 0 && j % 4 === 0) return 5
   return v < 0.42 ? 0 : v < 0.56 ? 1 : v < 0.77 ? 2 : v < 0.94 ? 3 : 4
 }
 function natural(x: number, z: number) {
   const ridge = Math.max(0, Math.sin(z * 0.009 + x * 0.003) + Math.cos(x * 0.011) * 0.36)
-  return (
+  const height =
     18 * Math.sin(x * 0.007) * Math.cos(z * 0.012) +
     5 * Math.sin(z * 0.027) +
     2 * Math.sin(x * 0.062 + z * 0.03) +
     ridge ** 2 * (32 + 6 * Math.cos(x * 0.042) * Math.sin(z * 0.031))
-  )
+  // A gentle grade along the highway. Blend back into the hills beyond the city.
+  const city =
+    T.MathUtils.smoothstep(x, -20, 0) *
+    (1 - T.MathUtils.smoothstep(x, 406, 540)) *
+    (1 - T.MathUtils.smoothstep(z, 16, 54)) *
+    T.MathUtils.smoothstep(z, -185, -101)
+  return T.MathUtils.lerp(height, 4.1472 + 1.8 * Math.sin(x * 0.017), city)
 }
 export function ground(x: number, z: number) {
   const i = cell(x),
@@ -159,7 +177,9 @@ export class Wilderness {
     const X = i * size,
       Z = j * size,
       Y = ground(X, Z),
-      zone = district(i, j),
+      districtId = district(i, j),
+      hospital = districtId === 5,
+      zone = hospital ? 2 : districtId,
       house = zone === 2 || zone === 4
     const root = new T.Group()
     const details = new T.Group()
@@ -171,7 +191,7 @@ export class Wilderness {
       x: X,
       z: Z,
       y: Y,
-      zone,
+      zone: districtId,
       house,
       root,
       details,
@@ -179,7 +199,7 @@ export class Wilderness {
       obstacles: [],
       supply: { x: X - 3, z: Z - 2 },
     }
-    if (id === '0,0' || rand() < 0.26) site.person = { x: X + 1.45, z: Z + 10 }
+    if (id === '0,0' || (rand() < 0.26 && !hospital)) site.person = { x: X + 1.45, z: Z + 10 }
     const y = (x: number, z: number) => ground(X + x, Z + z) - Y
     const grid = new T.PlaneGeometry(size, size, 32, 32).rotateX(-Math.PI / 2)
     const pos = grid.attributes.position,
@@ -255,6 +275,7 @@ export class Wilderness {
       if (
         Math.min(Math.abs(x), Math.abs(z)) < 2.7 ||
         ((house || zone === 1) && Math.max(Math.abs(x), Math.abs(z)) < 12) ||
+        (id === '0,0' && z > 11 && z < 17) ||
         (id === '0,0' && Math.abs(x) < 7 && z > 0) ||
         zone === 2
       )
@@ -453,17 +474,19 @@ export class Wilderness {
       cv.width = 512
       cv.height = 86
       const pen = cv.getContext('2d')!
-      pen.fillStyle = '#162322'
+      pen.fillStyle = hospital ? '#4a0a0c' : '#162322'
       pen.fillRect(0, 0, 512, 86)
       pen.fillStyle = '#eec98b'
       pen.font = 'bold 37px monospace'
       pen.textAlign = 'center'
       pen.fillText(
-        (zone === 4
-          ? 'HALDEN • RELAY'
-          : ['TENEMENTS', 'ST. AGNES', 'INFIRMARY', 'THE REGENT'][Math.floor(rand() * 4)]) +
-          '  /  ' +
-          String(Math.floor(rand() * 90 + 10)),
+        hospital
+          ? 'ST. AGNES   /   EMERGENCY'
+          : (zone === 4
+              ? 'HALDEN • RELAY'
+              : ['TENEMENTS', 'ST. AGNES', 'INFIRMARY', 'THE REGENT'][Math.floor(rand() * 4)]) +
+              '  /  ' +
+              String(Math.floor(rand() * 90 + 10)),
         256,
         56,
         490,
@@ -480,7 +503,7 @@ export class Wilderness {
       for (let n = -22; n <= 22; n += 4) {
         for (const axis of [0, 1]) {
           const x = axis ? n : 23.7,
-            z = axis ? 23.7 : n
+            z = axis ? 16 : n
           const slope = (y(x + axis, z + 1 - axis) - y(x - axis, z - 1 + axis)) / 2
           put(
             x,
@@ -540,7 +563,12 @@ export class Wilderness {
         for (let n = 0; n < 54; n++) {
           const x = (n % 2 ? 1 : -1) * (2.5 + sample() * 20),
             z = sample() * 45 - 22.5
-          if (Math.abs(z) < 2.6 || (house && Math.max(Math.abs(x), Math.abs(z)) < 12)) continue
+          if (
+            Math.abs(z) < 2.6 ||
+            (house && Math.max(Math.abs(x), Math.abs(z)) < 12) ||
+            (id === '0,0' && z > 11 && z < 17)
+          )
+            continue
           const h = y(x, z),
             height = 10 + sample() * 15,
             d = 0.13 + sample() * 0.36,
@@ -600,7 +628,7 @@ export class Wilderness {
             b = z + sample() * 1.5 - 0.75
           decor.add('fern', a, y(a, b) - 0.065, b, 0.31 + sample() * 0.69, sample() * 6.28)
         }
-        if (k % 5 === 0 && Math.abs(x) > 3.35) {
+        if (k % 5 === 0 && Math.abs(x) > 3.35 && !(id === '0,0' && z > 9)) {
           decor.add(k % 2 ? 'stump' : 'stone', x, y(x, z) - 0.22, z, 0.68 + sample() * 0.4, k)
           obstacle(x, z, 0.42)
         }
@@ -714,6 +742,47 @@ export class Wilderness {
         }
       }
       lamp(x, 1.35, 9.5, zone === 2 ? 0x95c7eb : 0xeb8654, 5)
+    }
+    if (hospital) {
+      // The sealed isolation ward above the two accessible floors.
+      put(0, 8.74, -1, 12, 3.6, 8, 0x758685, 'wall')
+      put(0, 10.68, -1, 12.5, 0.31, 8.52, 0x434449, 'metal')
+      for (const s of [-1, 1]) {
+        for (let k = 0; k < 3; k++) {
+          const x = s * (1.6 + 1.67 * k)
+          put(x, 8.66, 3.05, 1.31, 2, 0.12, k === 1 && s < 0 ? 0xb73120 : 0x142530, 'pane')
+          put(x, 8.66, 3.15, 0.058, 2, 0.06, 0x333537, 'metal')
+          put(x, 8.46, 3.15, 1.34, 0.06, 0.06, 0x333537, 'metal')
+        }
+        put(s * 1.58, 1.44, 7, 0.1, 2.88, 0.1, 0x857272, 'metal')
+        obstacle(s * 1.58, 7, 0.12)
+        put(s * 1.58, 2.48, 7, 0.16, 0.38, 0.16, 0xe42719, 'lit')
+        lamp(s * 1.58, 2.36, 7.1, 0xff2d19, 6)
+      }
+      put(0, 5.41, 5.73, 0.58, 2.03, 0.22, 0x70dabb, 'lit')
+      put(0, 5.41, 5.73, 2.03, 0.58, 0.23, 0x70dabb, 'lit')
+      for (const base of [0, storey]) {
+        put(-1.59, base + 0.046, 0, 9.58, 0.04, 10.9, 0x8f9c95, 'tile')
+        for (const z of [-3.72, 2.28]) {
+          const x = z > 0 ? -3 : 1.68
+          obstacle(x, z, 0.64)
+          put(x, base + 0.72, z, 1.17, 0.18, 2.13, 0x89928e, 'metal')
+          put(x, base + 0.9, z, 1.11, 0.2, 2.08, 0xbcb199, 'plain')
+          put(x, base + 1.05, z - 0.71, 0.86, 0.14, 0.44, 0xdad2bc)
+          put(x, base + 1.014, z + 0.22, 1.16, 0.054, 1.11, 0x425955)
+          for (const d of [-1, 1]) {
+            put(x, base + 0.89, z + d, 1.21, 0.67, 0.072, 0x758985, 'metal')
+            for (const side of [-1, 1])
+              put(x + side * 0.48, base + 0.4, z + d * 0.92, 0.072, 0.76, 0.072, 0x707474, 'metal')
+          }
+          put(x + 0.67, base + 1.19, z - 0.78, 0.045, 2.36, 0.045, 0xa1a999, 'metal')
+          put(x + 0.78, base + 2.29, z - 0.78, 0.31, 0.043, 0.05, 0x989899, 'metal')
+          put(x + 0.88, base + 2.04, z - 0.78, 0.17, 0.37, 0.095, 0x682121)
+        }
+        decor.add('chair', -4.52, base + 0.07, 3.6, 1.13, 0.7)
+        put(-3, base + 1.26, -1.68, 0.41, 0.5, 0.105, 0x9e1515, 'lit')
+        lamp(-2.7, base + 1.5, -1, 0xe22615, 3)
+      }
     }
     decor.finish()
     for (const b of batches.values()) {

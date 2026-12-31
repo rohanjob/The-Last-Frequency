@@ -9,6 +9,9 @@ export class Soundscape {
   reverb!: GainNode
   rain!: GainNode
   wind!: GainNode
+  motor!: OscillatorNode
+  engine!: GainNode
+  chain = 0
   pulse = 0
   breath = 0
   whisper = 14
@@ -51,6 +54,12 @@ export class Soundscape {
     }
     this.rain = loop(3300, 'lowpass')
     this.wind = loop(130, 'lowpass')
+    this.motor = c.createOscillator()
+    this.motor.type = 'triangle'
+    this.engine = c.createGain()
+    this.engine.gain.value = 0
+    this.motor.connect(this.engine).connect(this.output)
+    this.motor.start()
   }
   play(kind: string, p: State, pos?: Point) {
     const c = this.ctx
@@ -111,6 +120,9 @@ export class Soundscape {
       src.stop(t + length)
     }
     switch (kind) {
+      case 'chain':
+        burst(3100, 1250, 0.054, 0.046, 0, 'noise', 3)
+        break
       case 'step':
       case 'drag':
       case 'splash':
@@ -180,7 +192,7 @@ export class Soundscape {
         burst(3400, 680, 0.093, 0.14)
     }
   }
-  update(p: State, h: Hunter, volume: number, mode: string) {
+  update(p: State, h: Hunter, volume: number, mode: string, ride?: { speed: number; bike: boolean }) {
     const c = this.ctx
     if (!c) return
     const t = c.currentTime,
@@ -205,6 +217,13 @@ export class Soundscape {
     l.forwardZ.value = -Math.cos(p.yaw)
     const threat = h.state === 'chase',
       quiet = mode !== 'play' && mode !== 'clip'
+    const speed = Math.abs(ride?.speed ?? 0)
+    this.motor.frequency.setTargetAtTime(44 + speed * 2.2 + (speed % 9) * 5 + Math.sin(t * 17), t, 0.085)
+    this.engine.gain.setTargetAtTime(!quiet && ride && !ride.bike ? 0.084 + speed * 0.003 : 0, t, 0.08)
+    if (!quiet && ride?.bike && speed > 0.6 && this.chain < t) {
+      this.play('chain', p)
+      this.chain = t + 0.5 / speed
+    }
     this.output.gain.setTargetAtTime(
       volume * (['pause', 'menu', 'home', 'sub', 'bag'].includes(mode) ? 0.06 : 1),
       t,

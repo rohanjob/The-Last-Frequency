@@ -238,7 +238,7 @@ function enterInfinity() {
   say(
     load
       ? 'Journey restored • Tab for your field map'
-      : 'Find the green signal. Press E to recruit a survivor.',
+      : 'E • car on your left, bike on your right. Green signals are survivors.',
     5,
   )
 }
@@ -252,9 +252,9 @@ function atlas() {
       Math.abs(Math.round(p.z)) +
       (p.z > 0 ? ' S' : ' N'),
     'Field map',
-    '<canvas id="atlas" width="880" height="320"></canvas><p>Red • Doctor　 Blue • Iris　 Green • Survivor<br>Amber • Door　 Gold • Beacon　 Rings • 20 m<br>Choose a nearby destination. You can keep walking beyond the 10 km valley.</p>',
+    '<canvas id="atlas" width="880" height="320"></canvas><p>Red • Doctor　 Blue • Iris　 Green • Survivor<br>Cyan • Car　 Purple • Bike　 Gold • Beacon</p>',
     [
-      ...districts.map((d, i): Choice => [
+      ...[...districts, 'Sports car', 'Mountain bike'].map((d, i): Choice => [
         d,
         () => {
           run.route(i)
@@ -423,12 +423,12 @@ function controls(home: boolean) {
       'W A S D': 'Move',
       'Mouse / arrows': 'Look',
       'Shift / C': 'Sprint / crouch',
-      E: endless ? 'Recruit • door • supplies' : 'Use • hide • leave locker',
+      E: endless ? 'Recruit • door • supplies • enter or exit vehicle' : 'Use • hide • leave locker',
       'F / B': 'Flashlight / battery',
       'H / Q': 'Treat wounds / throw lure',
       Tab: endless ? 'Field map & beacons' : 'Inventory & clues',
       'Esc / P': 'Pause',
-      Space: 'Skip scene',
+      Space: endless ? 'Brake • W/S go or reverse • A/D steer' : 'Skip scene',
       '0 – 9': 'Graphics stages',
     })
       .map(([a, b]) => '<div class="row"><b>' + a + '</b>' + b + '</div>')
@@ -795,7 +795,7 @@ function key(e: KeyboardEvent) {
   if (k === 'Escape' || k === 'KeyP') pause()
   else if (k === 'Tab') endless ? atlas() : inventory()
   else if (k === 'KeyE') endless ? endless.use() : use()
-  else if (k === 'KeyC') p.crouch = !p.crouch
+  else if (k === 'KeyC' && !endless?.ride) p.crouch = !p.crouch
   else if (k === 'KeyF' && !p.hidden) {
     p.light = !p.light && p.battery > 0
     cue('click')
@@ -844,7 +844,7 @@ el('world').onclick = () => {
 }
 document.addEventListener('mousemove', (e) => {
   if (mode === 'play' && (locked || e.buttons === 1)) {
-    p.yaw -= e.movementX * 0.002 * settings.sensitivity
+    if (!endless?.ride) p.yaw -= e.movementX * 0.002 * settings.sensitivity
     p.pitch = Math.max(-1.4, Math.min(1.4, p.pitch - e.movementY * 0.002 * settings.sensitivity))
   }
 })
@@ -876,12 +876,12 @@ function tick(dt: number) {
   lure -= dt
   injury = Math.max(0, injury - dt)
   if (textTime <= 0) el('message').textContent = ''
-  p.yaw += (down('ArrowLeft') - down('ArrowRight')) * dt * 2.2
+  if (!endless?.ride) p.yaw += (down('ArrowLeft') - down('ArrowRight')) * dt * 2.2
   p.pitch = Math.max(-1.4, Math.min(1.4, p.pitch + (down('ArrowUp') - down('ArrowDown')) * dt * 1.2))
   const f = down('KeyW') - down('KeyS'),
     r = down('KeyD') - down('KeyA'),
     walk = !!(f || r) && !p.hidden
-  const run = walk && !!down('ShiftLeft') && !p.crouch && p.stamina > 0
+  const run = !endless?.ride && walk && !!down('ShiftLeft') && !p.crouch && p.stamina > 0
   const speed = endless
     ? run
       ? 6.1
@@ -890,7 +890,8 @@ function tick(dt: number) {
         : 3.2
     : (run ? 4.8 : p.crouch ? 1.26 : 2.54) * (area(p) === 'Flooded basement' ? 0.85 : 1)
   p.stamina = Math.max(0, Math.min(100, p.stamina + dt * (run ? -7.5 : 9)))
-  if (walk) {
+  if (endless?.ride) endless.drive(dt, f, r + down('ArrowRight') - down('ArrowLeft'), !!down('Space'))
+  else if (walk) {
     const a = p.yaw - Math.atan2(r, f)
     if (!endless) move(p, (-Math.sin(a) * dt * speed) / 2, (-Math.cos(a) * dt * speed) / 2, p.open)
     p.steps += dt * speed * 4
@@ -1038,7 +1039,14 @@ function draw() {
     endless.radar()
     set('loc', endless.location)
     set('goal', endless.objective)
-    set('action', endless.action ? '<kbd>E</kbd> ' + endless.action : '')
+    set(
+      'action',
+      scare || (endless.ride && Math.abs(endless.ride.speed) > 1)
+        ? ''
+        : endless.action
+          ? '<kbd>E</kbd> ' + endless.action
+          : '',
+    )
     const d = Math.min(range(h, p), range(endless.ghost, p))
     set('threat', d < 14 ? '● Signal   ' + Math.ceil(d) + ' m' : p.crouch ? 'Crouching' : '')
     set(
@@ -1057,11 +1065,13 @@ function draw() {
     )
     set(
       'help',
-      p.time < 20
-        ? 'WASD Move　 E Interact　 Tab Map　 Q Lure　 F Light　 P Pause'
-        : !locked
-          ? 'Click to look around'
-          : '',
+      endless.ride
+        ? 'Space Brake　 E Exit when stopped　 Tab Map　 F Lights'
+        : p.time < 20
+          ? 'WASD Move　 E Interact　 Tab Map　 Q Lure　 F Light　 P Pause'
+          : !locked
+            ? 'Click to look around'
+            : '',
     )
     el('injury').style.opacity = String(injury + (100 - p.hp) / 320)
   } else if (mode === 'play') map(p, h, spirits)
@@ -1085,7 +1095,7 @@ function frame(now: number) {
   if (!qa) {
     if (mode === 'play') engine.adapt(dt)
     for (let t = dt; t > 0; t -= 1 / 60) tick(Math.min(t, 1 / 60))
-    audio.update(p, h, settings.volume, mode)
+    audio.update(p, h, settings.volume, mode, endless?.ride)
     drama.update(
       zone(p.stage),
       h.state === 'chase' && mode === 'play',

@@ -238,11 +238,22 @@ export async function scenery(wood: T.MeshStandardMaterial) {
           scene.updateMatrixWorld(true)
           const parts: Part[] = []
           scene.traverse((o) => {
-            if (o instanceof T.Mesh)
+            if (o instanceof T.Mesh) {
+              if (
+                (name === 'cedar' || name === 'snag') &&
+                o.material instanceof T.MeshStandardMaterial
+              ) {
+                o.material.map = wood.map
+                o.material.color.setScalar(2.1)
+                o.material.normalMap = wood.normalMap
+                o.material.normalScale.setScalar(0.86)
+                o.material.roughnessMap = wood.roughnessMap
+              }
               parts.push({
                 geometry: o.geometry.clone().applyMatrix4(o.matrixWorld),
                 material: o.material,
               })
+            }
           })
           if (parts.length) pack.set(name, parts)
         } catch (error) {

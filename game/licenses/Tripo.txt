@@ -1,0 +1,17 @@
+The Last Frequency | Infinity Mode scenery
+Generated with Tripo AI (https://www.tripo3d.ai) in Tripo Studio, public mode.
+
+Model                      Studio task ID
+snag.glb    Dead oak       86ef9cc0-1229-4d95-b0c7-71d9dd3ccf5d
+cedar.glb   Red cedar      9ec9fba1-e820-435d-9fc4-3d8129402cfa
+wagon.glb   Station wagon  b2df0ee4-7626-4b53-9dc0-7f2668df25e2
+chair.glb   Wheelchair     fb3e8030-3618-45b8-bc7e-aa7f69b80491
+angel.glb   Stone angel    b958459f-959d-4eed-9c34-032273e21ad4
+
+The game uses simplified tree meshes with custom vertex colors and wood surface maps.
+The other three models include their generated color textures. The game scales and
+places instances of each model. The drivable vehicles are built separately in code.
+
+These models were generated on the free plan for non-commercial use only.
+Retain the Tripo attribution. See the free plan terms at
+https://www.tripo3d.ai/help/billing/free-plan-features-and-trial-information
