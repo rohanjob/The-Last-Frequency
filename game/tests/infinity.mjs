@@ -47,6 +47,14 @@ try {
   await click('Infinity Mode')
   await step(3)
   await picture('relay')
+  const checkScenery = async (names) => {
+    const actual = await page.evaluate(() => {
+      const block = qa.endless.active
+      return block.details.children.filter(m => m.isInstancedMesh && m.count > 0).map(m => m.name)
+    })
+    for (const name of names) assert(actual.includes(name), 'Missing scenery ' + name)
+  }
+  await checkScenery(['wagon', 'chair', 'fern'])
   await walk('w', 119)
   await press('e')
   assert.equal(await page.evaluate(() => qa.endless.joined.length), 1)
@@ -119,6 +127,9 @@ try {
     )
     assert.equal(await page.evaluate(() => qa.endless.land.places.size), 25)
     await picture(name)
+    if (name === 'forest') await checkScenery(['cedar', 'snag', 'fern'])
+    if (name === 'city') await checkScenery(['bin', 'chair', 'hydrant', 'wagon'])
+    if (name === 'graveyard') await checkScenery(['angel'])
   }
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('halden.campaign.2')).stage), 9)
   await press('p')

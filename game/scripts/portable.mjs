@@ -4,6 +4,7 @@ import path from 'node:path'
 
 const dist = 'game/dist'
 const type = {
+  '.glb': 'model/gltf-binary',
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.wav': 'audio/wav',

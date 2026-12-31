@@ -1,8 +1,15 @@
 import * as T from 'three'
 import { asset } from './assets'
+import { scenery, dressing } from './scenery'
 import { center, missions } from './chapters'
 import { walls, items, indexWalls, objective, type State } from './game'
-export type Lamp = { x: number; y: number; z: number; color: number; power: number }
+export type Lamp = {
+  x: number
+  y: number
+  z: number
+  color: number
+  power: number
+}
 export async function world(scene: T.Scene) {
   let seed = 43632
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -23,7 +30,7 @@ export async function world(scene: T.Scene) {
     leaf: new T.MeshLambertMaterial({ side: T.DoubleSide }),
   }
   await Promise.all(
-    ['wall', 'tile', 'metal', 'wood', 'road'].map(async (name) => {
+    ['wall', 'tile', 'metal', 'wood', 'road', 'duff'].map(async (name) => {
       const [map, normalMap, roughnessMap] = await Promise.all(
         ['', 'N', 'R'].map(async (suffix) => {
           const t = await new T.TextureLoader().loadAsync(asset('/' + name + suffix + '.webp'))
@@ -65,6 +72,7 @@ export async function world(scene: T.Scene) {
       materials[name] = m
     }),
   )
+  const pack = await scenery(maps.wood)
   // Draw a cutout fir with individual twigs, then layer oblique cards around real trunks.
   const needles = document.createElement('canvas')
   needles.width = 512
@@ -106,7 +114,11 @@ export async function world(scene: T.Scene) {
   }
   const leaf = new T.CanvasTexture(needles)
   leaf.colorSpace = T.SRGBColorSpace
-  materials.leaf = new T.MeshLambertMaterial({ map: leaf, side: T.DoubleSide, alphaTest: 0.42 })
+  materials.leaf = new T.MeshLambertMaterial({
+    map: leaf,
+    side: T.DoubleSide,
+    alphaTest: 0.42,
+  })
   const card = new T.PlaneGeometry()
   const cube = new T.BoxGeometry(),
     tube = new T.CylinderGeometry(0.5, 0.5, 1, 12),
@@ -115,7 +127,13 @@ export async function world(scene: T.Scene) {
     rock = new T.DodecahedronGeometry(0.5)
   const groups = new Map<
     string,
-    { root: T.Group; geo: T.BufferGeometry; mat: string; transforms: T.Matrix4[]; colors: T.Color[] }
+    {
+      root: T.Group
+      geo: T.BufferGeometry
+      mat: string
+      transforms: T.Matrix4[]
+      colors: T.Color[]
+    }
   >()
   const f = new T.Object3D()
   let root = base
@@ -183,7 +201,11 @@ export async function world(scene: T.Scene) {
     tex.colorSpace = T.SRGBColorSpace
     const plane = new T.Mesh(
       new T.PlaneGeometry(width, width / ratio),
-      new T.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0x515956 }),
+      new T.MeshStandardMaterial({
+        map: tex,
+        emissiveMap: tex,
+        emissive: 0x515956,
+      }),
     )
     plane.position.set(x, y, z)
     plane.rotation.y = rot
@@ -358,8 +380,10 @@ export async function world(scene: T.Scene) {
       continue
     }
     if (kind === 'trunk') {
-      put(x, 6.4, z, 1.15, 13, 0.97, 0x61493c, 'wood', tube)
-      for (let j = 0; j < 4; j++) put(x, 7.5, z, 7.8, 16, 1, 0x89aba5, 'leaf', card, j * 0.83)
+      const height = 15 + 4 * Math.sin(x * 2.36 + z)
+      put(x, height * 0.46, z, 0.76, height, 0.75, 0x836550, 'wood', tube)
+      for (let j = 0; j < 4; j++)
+        put(x, height * 0.73, z, 5.3, height * 0.87, 1, 0x89aba5, 'leaf', card, j * 0.83 + x)
       for (let j = 0; j < 6; j++)
         put(
           x + 0.51 * Math.sin(j),
@@ -939,8 +963,82 @@ export async function world(scene: T.Scene) {
   }
   for (const mid of [160, 200]) {
     const graves = mid === 200
-    put(mid, -0.14, -20, 39, 0.27, 61, graves ? 0x787872 : 0x6d795a, 'road')
-    put(mid, -0.046, -20, 3.9, 0.094, 41, graves ? 0xa6a199 : 0xa08a71, graves ? 'tile' : 'road')
+    put(mid, -0.14, -20, 39, 0.27, 61, graves ? 0xabb5a7 : 0xd6e6bc, 'duff')
+    if (graves) put(mid, -0.046, -20, 3.9, 0.094, 41, 0xa6a199, 'tile')
+    else random() // retain the original seeded sequence for landmark placement
+    const grove = new T.Group()
+    grove.position.x = mid
+    grove.scale.set(0.5, 1, 0.5)
+    scene.add(grove)
+    const decor = dressing(pack, grove)
+    // Separate seed so the distribution of mission landmarks never changes.
+    let state = mid
+    const sample = () => (state = (state * 16807) % 2147483647) / 2147483647
+    if (!graves) {
+      // Follow a meandering trail of compacted earth with feathered, irregular edges.
+      const track = new T.PlaneGeometry(4.6, 82, 8, 128).rotateX(-Math.PI / 2)
+      const { position, uv } = track.attributes
+      const colors: number[] = []
+      for (let k = 0; k < position.count; k++) {
+        const z = position.getZ(k) - 41
+        const x = position.getX(k)
+        const offset = Math.sin(z * 0.28) * 0.84 + Math.sin(z * 0.71) * 0.29
+        position.setXYZ(k, x * (0.8 + sample() * 0.29) + offset, 0, z)
+        uv.setXY(k, x / 3, z / 3)
+        colors.push(0.87, 0.68, 0.49, 1 - T.MathUtils.smoothstep(Math.abs(x), 0.67, 2.29))
+        if (k % 9 === 0 && k % 4 === 0) {
+          const side = sample() < 0.5 ? 1 : -1
+          decor.add('fern', offset + side * (1.95 + sample()), -0.05, z, 0.32 + sample() * 0.37, k)
+        }
+      }
+      track.setAttribute('color', new T.Float32BufferAttribute(colors, 4))
+      const earth = maps.road.clone()
+      earth.transparent = earth.vertexColors = true
+      earth.depthWrite = false
+      const trail = new T.Mesh(track, earth)
+      trail.receiveShadow = true
+      grove.add(trail)
+      for (const wall of walls) {
+        if (wall.kind !== 'trunk') continue
+        const x = (wall.x - mid) * 2,
+          z = wall.z * 2
+        decor.add(sample() > 0.5 ? 'cedar' : 'snag', x, -0.3, z, 11 + sample() * 3, sample() * 6.28)
+        for (let i = 0; i < 6; i++)
+          decor.add(
+            'fern',
+            x + 1.56 * Math.cos(i),
+            -0.08,
+            z + 1.56 * Math.sin(i),
+            0.58 + sample() * 0.49,
+            i,
+          )
+      }
+    }
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 14; k++) {
+        const z = -k * 6 + sample() * 2
+        decor.add(
+          graves || k % 3 === 0 ? 'snag' : 'cedar',
+          s * (32 + sample()),
+          -0.28,
+          z,
+          8 + sample() * 7,
+          k,
+        )
+        for (let n = 0; n < (graves ? 3 : 7); n++)
+          decor.add(
+            'fern',
+            s * (4.3 + sample() * 26),
+            -0.045,
+            z + sample() * 4,
+            0.24 + sample() * 0.45,
+            n,
+          )
+        if (k % 2 === 0) decor.add('stone', s * 31.8, -0.23, z, 1.4, k)
+      }
+      if (graves) decor.add('angel', s * 4.5, 0, -81, 3.2, -s * 0.34)
+    }
+    decor.finish()
     for (let j = 0; j < 126; j++) {
       const x = mid + (j % 2 ? 1 : -1) * (16.5 + random() * 3.1),
         z = -random() * 51 + 3,
@@ -1187,7 +1285,7 @@ export async function world(scene: T.Scene) {
   const ds = shadow(0, 0, 2.8, 3.9),
     gs = shadow(0, 0, 1.1, 0.8)
   return {
-    library: { maps, leaf: materials.leaf },
+    library: { maps, leaf: materials.leaf, pack },
     lamps,
     ds,
     gs,

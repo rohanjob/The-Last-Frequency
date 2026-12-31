@@ -65,6 +65,7 @@ Follow the gold diamond. Green markers show hiding places. Red, blue and violet 
 | [game/src/game.ts](game/src/game.ts), [chapters.ts](game/src/chapters.ts), [spirits.ts](game/src/spirits.ts) | Collision, pursuit, missions and radar |
 | [game/src/world.ts](game/src/world.ts), [render.ts](game/src/render.ts), [flashlight.ts](game/src/flashlight.ts) | Environments, lighting, weather and first-person equipment |
 | [game/src/infinity.ts](game/src/infinity.ts), [wilderness.ts](game/src/wilderness.ts), [travellers.ts](game/src/travellers.ts) | Endless exploration, terrain streaming, radar and survivors |
+| [game/src/scenery.ts](game/src/scenery.ts), [duff.mjs](game/scripts/duff.mjs) | Instanced environment models and forest floor texture generation |
 | [game/src/figures.ts](game/src/figures.ts), [actors.ts](game/src/actors.ts) | Character geometry, animation and optional local model loading |
 | [game/src/sound.ts](game/src/sound.ts), [drama.ts](game/src/drama.ts) | Spatial effects, music and dialogue |
 | [game/public](game/public) | Runtime textures, artwork and narration |
@@ -72,6 +73,14 @@ Follow the gold diamond. Green markers show hiding places. Red, blue and violet 
 | [game/tests](game/tests) | Playwright campaign, audio, graphics and input checks |
 
 ## Development and tests
+
+### Environment assets
+
+The forest uses a high canopy, broken trees, fern clusters, drifting ground fog and a leaf-covered floor. Run `node game/scripts/duff.mjs` from the repository root to regenerate the matching color, normal and roughness maps. Ashford has rooftop vents, boarded windows, derelict vehicles and an illuminated skyline.
+
+Built-in meshes are available for all ten props. To replace one, add a self-contained, static GLB under `game/public` and restart Vite or rebuild. Supported base names are `cedar`, `snag`, `stump`, `fern`, `stone`, `angel`, `wagon`, `hydrant`, `bin` and `chair`. Use Y-up, embedded textures and uncompressed geometry. The loader centers each model on the ground and sizes it by height, except for the wagon which uses its length. Everything in this directory ships with the game. Include only assets cleared for distribution.
+
+### Browser checks
 
 Run `npm run dev` for local development. After editing, run `npm run build` before testing. Browser tests use an installed Google Chrome and isolated browser profiles.
 

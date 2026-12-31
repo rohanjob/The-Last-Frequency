@@ -476,6 +476,9 @@ kbd {
 #hud.concealed #dot {
   display: none;
 }
+#message:empty {
+  display: none;
+}
 #message {
   line-height: 1.32;
   bottom: 22%;

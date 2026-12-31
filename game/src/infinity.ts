@@ -51,7 +51,14 @@ export class InfinityRun {
     private say: (s: string, d?: number) => void,
   ) {
     const data: Save | undefined = load ? JSON.parse(localStorage.getItem(key)!) : undefined
-    this.p = data?.p ?? { ...fresh(), z: 17, stage: 10, cells: 3, time: 3, pitch: -0.08 }
+    this.p = data?.p ?? {
+      ...fresh(),
+      z: 17,
+      stage: 10,
+      cells: 3,
+      time: 3,
+      pitch: -0.08,
+    }
     this.high = data?.high ?? false
     this.travelled = data?.distance ?? 0
     this.catches = data?.catches ?? 0
@@ -178,7 +185,11 @@ export class InfinityRun {
   }
   private permitted(x: number, z: number) {
     const a = this.active
-    for (const o of a.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + 0.26) return false
+    // A saved position from an older build can overlap newly placed scenery.
+    for (const o of a.obstacles) {
+      const d = (x - o.x) ** 2 + (z - o.z) ** 2
+      if (d < (o.r + 0.26) ** 2 && d <= (this.p.x - o.x) ** 2 + (this.p.z - o.z) ** 2) return false
+    }
     if (!a.house) return true
     x -= a.x
     z -= a.z
@@ -254,7 +265,10 @@ export class InfinityRun {
   }
   distract() {
     const p = this.p
-    this.lure = { x: p.x - Math.sin(p.yaw) * 16, z: p.z - Math.cos(p.yaw) * 16 }
+    this.lure = {
+      x: p.x - Math.sin(p.yaw) * 16,
+      z: p.z - Math.cos(p.yaw) * 16,
+    }
     this.distracted = p.time + 6
     this.cue('clang', this.lure)
     this.say('The footsteps turn toward the sound.', 2)

@@ -30,9 +30,15 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { time: { value: 0 }, flash: { value: 0 }, valley: { value: 0 } },
+      uniforms: {
+        time: { value: 0 },
+        flash: { value: 0 },
+        valley: { value: 0 },
+        city: { value: 0 },
+        haze: { value: fog.color },
+      },
       vertexShader: `varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 dir;uniform float time,flash,valley;
+      fragmentShader: `varying vec3 dir;uniform float time,flash,valley,city;uniform vec3 haze;
  float h(vec2 p){return fract(sin(dot(p,vec2(115.75,321.578)))*32741.54);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
  void main(){
@@ -42,6 +48,7 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
  vec3 c=mix(vec3(.005,.009,.017),vec3(.19,.29,.38),pow(a,2.8));
  float moon=clamp(dot(ray,normalize(vec3(-.38,.52,-1.))),0.,1.);
  c+=vec3(.13,.19,.24)*pow(moon,59.)*(1.-smoothstep(.32,.78,a));
+ c+=vec3(.67,.78,.93)*smoothstep(.99942,.99962,moon)*(1.-smoothstep(.32,.70,a));
  c+=vec3(.2,.3,.45)*flash*pow(a,1.4);
  c=mix(vec3(.06,.09,.12),c,smoothstep(.0,.37,ray.y));
  if(valley>0.){
@@ -53,10 +60,23 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
    c=mix(c,vec3(.012,.025,.038)*(1.-float(i)*.31+flash*2.),1.-smoothstep(ridge-.004,ridge+.002,ray.y));
   }
  }
+ // Distant, unlit tenements with a handful of occupied windows.
+ if(city>0.){
+   float azimuth=atan(ray.z,ray.x)*12.7324;
+   float id=floor(azimuth);
+   float top=.07+.28*h(vec2(id,13.))+.01*step(.78,fract(azimuth));
+   vec2 grid=vec2(azimuth*6.,ray.y*53.);
+   vec2 pane=fract(grid);
+   float lit=step(.938,h(floor(grid)))*step(.44,pane.x)*step(.59,pane.y);
+   vec3 skyline=vec3(.008,.014,.019)+lit*vec3(.15,.082,.034);
+   c=mix(c,skyline,city*(1.-smoothstep(top,top+.002,ray.y)));
+ }
+ c=mix(haze,c,smoothstep(-.12,.32,ray.y));
  gl_FragColor=vec4(c,1.);
  }`,
     }),
   )
+  clouds.renderOrder = -100
   scene.add(clouds)
   const hdr = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
@@ -110,7 +130,9 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     for (const s of [-1, 1]) {
       const eye = new T.Mesh(
         new T.SphereGeometry(0.023),
-        new T.MeshBasicMaterial({ color: new T.Color(n === 1 ? 0xcd80ff : 0xff632a).multiplyScalar(4) }),
+        new T.MeshBasicMaterial({
+          color: new T.Color(n === 1 ? 0xcd80ff : 0xff632a).multiplyScalar(4),
+        }),
       )
       eye.position.set(s * 0.085, 2, 0.354)
       g.add(eye)
@@ -199,6 +221,9 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     level: { value: 9 },
     lamp: { value: 0 },
     weather: { value: 0 },
+    woodland: { value: 0 },
+    rays: { value: new T.Matrix3() },
+    eye: { value: new T.Vector3() },
     aspect: { value: 1 },
     hurt: { value: 0 },
   }
@@ -210,8 +235,16 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
  uniform sampler2D src,dep;
  uniform vec2 px;
  uniform float clock,level,lamp,aspect,hurt,weather;
- float depth(vec2 q){return 5.5/(100.-texture2D(dep,q).r*99.945);}
+ uniform float woodland;
+ uniform mat3 rays;
+ uniform vec3 eye;
  float hash(vec2 p){return fract(52.982*fract(.06711056*p.x+.00583715*p.y));}
+ float fogNoise(vec2 at){
+   vec2 i=floor(at),f=fract(at);
+   f=f*f*(3.-2.*f);
+   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+ }
+ float depth(vec2 q){return 5.5/(100.-texture2D(dep,q).r*99.945);}
  vec3 film(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
  void main(){
  vec2 w=v-.5,dir=w*vec2(aspect,1.);
@@ -248,6 +281,20 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
  float mist=smoothstep(4.,28.,d)*(1.-smoothstep(56.,90.,d))*exp(-abs((v.y-.5)*d+1.25)*.64);
  float drift=sin(dir.x*8.+clock*.42)+.5*sin(dir.y*17.+clock*.31);
  col+=vec3(.014,.023,.029)*mist*weather*(1.+.34*drift);
+ if(woodland>0.){
+   vec3 ray=rays*vec3(dir,-1.);
+   float stepsize=min(42.,d)*.2;
+   float haze=0.;
+   for(int k=0;k<5;k++){
+     float dist=(float(k)+.5)*stepsize;
+     vec3 p=eye+ray*dist;
+     vec2 uv=p.xz*.103+vec2(clock*.024,0.);
+     float n=.64*fogNoise(uv)+.36*fogNoise(uv*2.9+vec2(0.,clock*.041));
+     float bank=exp(-abs(ray.y*dist+1.36-n*1.48)*.63);
+     haze+=stepsize*(.08+bank)*n*n*smoothstep(2.,12.,dist);
+   }
+   col+=woodland*vec3(.0031,.0052,.0067)*haze;
+ }
  }
  if(level>=9.){
  float edge=smoothstep(.28,.72,r);
@@ -276,7 +323,12 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
   rainG.setAttribute('position', new T.BufferAttribute(pts, 3))
   const rain = new T.LineSegments(
     rainG,
-    new T.LineBasicMaterial({ color: 0xcae8ff, transparent: true, opacity: 0.23, depthWrite: false }),
+    new T.LineBasicMaterial({
+      color: 0xcae8ff,
+      transparent: true,
+      opacity: 0.23,
+      depthWrite: false,
+    }),
   )
   const dust = new T.Points(
     rainG,
@@ -437,6 +489,15 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     clouds.visible = outside
     clouds.material.uniforms.time.value = t
     clouds.material.uniforms.valley.value = run ? 1 : 0
+    clouds.material.uniforms.city.value =
+      run?.active.zone === 2
+        ? 1 -
+          T.MathUtils.smoothstep(
+            Math.max(Math.abs(pos.x - run.active.x), Math.abs(pos.z - run.active.z)),
+            14,
+            24,
+          )
+        : 0
     clouds.material.uniforms.flash.value = flash ? 1 : 0
     fog.color.set(outside ? (flash ? 0x9cb7cb : 0x394f64) : 0x192833)
     if (pos.x > 140) fog.color.set(flash ? 0x89969f : pos.x > 180 ? 0x323444 : 0x1c3239)
@@ -444,10 +505,10 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     sky.intensity = L < 3 ? 1.45 : outside ? 0.68 : 0.39
     moon.intensity = outside ? (flash ? 2.8 : 0.72) : 0.055
     if (run) {
-      fog.color.set(flash && outside ? 0x8699aa : outside ? 0x1a2b36 : 0x0d151c)
-      fog.density = outside ? 0.036 : 0.054
-      sky.intensity = outside ? 0.31 : 0.13
-      moon.intensity = outside ? (flash ? 3 : 0.32) : 0.025
+      fog.color.set(flash && outside ? 0x8699aa : outside ? 0x273f4c : 0x0d151c)
+      fog.density = outside ? 0.041 : 0.054
+      sky.intensity = outside ? 0.45 : 0.13
+      moon.intensity = outside ? (flash ? 3 : 0.44) : 0.025
     }
     const on = (p.light && !p.hidden && !clip) || ['girl', 'doctor', 'lab', 'tape'].includes(clip)
     torch.intensity = on ? (p.battery < 16 && Math.sin(t * 43) > 0.65 ? 5 : clip ? 6 : 15) : 0
@@ -482,6 +543,8 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
       pos.x > 140 ? 0.24 : outside || (pos.x > 22 && pos.x < 60 && pos.z > -12) ? 1 : 0
     mat.uniforms.clock.value = L >= 8 ? t : 0
     rain.visible = L >= 8 && outside
+    const wooded = outside && (run ? run.active.zone !== 2 : pos.x > 140)
+    rain.material.opacity = wooded ? 0.045 : 0.084
     dust.visible = L >= 8 && !outside
     rain.position.set(2 * pos.x, 0, 2 * pos.z)
     dust.position.set(2 * pos.x + Math.sin(t * 0.21), Math.sin(t * 0.38) - 3, 2 * pos.z)
@@ -503,6 +566,15 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     un.clock.value = t
     un.lamp.value = on && !scare ? Math.min(1, torch.intensity / 12) : 0
     un.weather.value = outside ? 1 : 0.12
+    un.woodland.value = wooded && !scare ? 1 : 0
+    if (wooded) {
+      camera.updateMatrixWorld()
+      un.eye.value.copy(camera.position)
+      const f = 2 * Math.tan(T.MathUtils.degToRad(camera.fov * 0.5))
+      un.rays.value
+        .setFromMatrix4(camera.matrixWorld)
+        .multiply(new T.Matrix3().set(f, 0, 0, 0, f, 0, 0, 0, 1))
+    }
     un.hurt.value = hurt
     renderer.info.reset()
     renderer.setRenderTarget(hdr)
