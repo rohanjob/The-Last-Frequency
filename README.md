@@ -82,6 +82,10 @@ Follow the gold diamond. Green markers show hiding places. Red, blue and violet 
 
 ## Development and tests
 
+### Character editing
+
+[Humanoit setup and character briefs](docs/humanoit-workflow.md) cover the local editor, Iris and Doctor Vale, and the export checks needed before a new model can replace the game's actors. On this PC, double-click [Open Humanoit.cmd](Open%20Humanoit.cmd) to start its local preview.
+
 ### Environment assets
 
 The forest uses a high canopy, broken trees, fern clusters, drifting ground fog and a leaf-covered floor. Run `node game/scripts/duff.mjs` from the repository root to regenerate the matching color, normal and roughness maps. Ashford has rooftop vents, boarded windows, derelict vehicles and an illuminated skyline.

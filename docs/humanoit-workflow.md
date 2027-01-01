@@ -1,6 +1,8 @@
 # Humanoit character workflow
 
-Humanoit is installed locally under the ignored `.tools/humanoit` checkout. Its character creation skills are also installed in Codex. The editor and its characters are separate from the game build.
+Humanoit is installed locally under the ignored `.tools/humanoit` checkout. Its character creation skills are also installed in Codex. Its private character package is installed under `.tools/HumanoitAssets` after the user accepted the Unreal Engine publisher terms. The editor and its characters are separate from the game build.
+
+Double-click [Open Humanoit.cmd](../Open%20Humanoit.cmd) from the project root. It starts Humanoit's lighter Petite development preview, or opens an existing local server. Open [the local editor preview](http://127.0.0.1:5848/editor.html) after it says ready. Keep its server running while editing. Save editable projects in a private folder. The full static editor build exceeded Node's default memory limit on this machine, so the launcher uses the development preview. The server returns the editor page, but its body model has stalled while loading in the in-app browser; a complete character editing session and export have not been verified on this PC.
 
 ## Characters for The Last Frequency
 
@@ -22,6 +24,8 @@ Use Humanoit's fitting, body, face, hair and clothing guides for these character
 
 The existing game uses the user's private character files in the offline build and original built-in characters in the public build. No Humanoit character export has been placed in either build yet.
 
-Humanoit's local editor requires an Epic character package. Its setup requests agreement to the [Unreal Engine publisher terms](https://www.unrealengine.com/eula/unrealengine) before downloading the package. The editor's code and npm dependencies are installed, while that package and local editor session await the user's acceptance.
+The public actors currently come from `game/src/figures.ts`; the private offline actors are loaded by `game/src/actors.ts`. A finished Humanoit GLB would need an integration pass in `actors.ts`, including animation, scale, materials, scare camera framing and a public build fallback. Model design and export should be checked before that replacement.
+
+Humanoit's local editor uses an Epic character package. The user accepted the [Unreal Engine publisher terms](https://www.unrealengine.com/eula/unrealengine) for its local setup. This does not establish permission to redistribute a standalone character export. Check the export's source components and intended distribution before using it in a public game.
 
 Sources include [Humanoit](https://github.com/azakhary/humanoit), its [game engine material guide](https://github.com/azakhary/humanoit/blob/main/docs/game-engines.md), and its [local setup guide](https://github.com/azakhary/humanoit/blob/main/docs/local-setup.md).
