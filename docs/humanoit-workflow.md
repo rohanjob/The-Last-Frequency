@@ -2,13 +2,15 @@
 
 Humanoit is installed locally under the ignored `.tools/humanoit` checkout. Its character creation skills are also installed in Codex. Its private character package is installed under `.tools/HumanoitAssets` after the user accepted the Unreal Engine publisher terms. The editor and its characters are separate from the game build.
 
-Double-click [Open Humanoit.cmd](../Open%20Humanoit.cmd) from the project root. It starts Humanoit's lighter Petite development preview, or opens an existing local server. Open [the local editor preview](http://127.0.0.1:5848/editor.html) after it says ready. Keep its server running while editing. Save editable projects in a private folder. The full static editor build exceeded Node's default memory limit on this machine, so the launcher uses the development preview. The server returns the editor page, but its body model has stalled while loading in the in-app browser; a complete character editing session and export have not been verified on this PC.
+Double-click [Open Humanoit.cmd](../Open%20Humanoit.cmd) from the project root. It starts Humanoit's lighter Petite development preview, or opens an existing local server. Open [the local editor preview](http://127.0.0.1:5848/editor.html) after it says ready. Keep its server running while editing. The full static editor build exceeded Node's default memory limit on this machine, so the launcher uses the development preview.
+
+The preview loads its body model and supports editing, but **Save As cannot write to the Projects folder** through this development server. Use **Project menu → Download project**, then store the downloaded `.humanoit` file privately. An Iris draft was saved at `.tools/HumanoitAssets/Projects/Iris-Bell-concept.humanoit` on this PC. To continue it, use **Project menu → Import file**. The GLB export reached expression fitting at 49/51, then stopped responding; no GLB was produced.
 
 ## Characters for The Last Frequency
 
 | Character | Shape and clothing | Motion and material checks |
 | --- | --- | --- |
-| Iris, the girl ghost | Small silhouette, worn hospital gown, uneven hair and a distinct face. Preserve the user's supplied character as the reference. | Test idle, approach and close-up scare. Keep skin and gown separate so cold lighting does not make them identical. |
+| Iris, the girl ghost | First draft: approximately 155 cm, adult age 20, long dark Cascade hair and a pale `#ece3d8` slip dress. Refine the face and clothing against the user's supplied character. | Test idle, approach and close-up scare. Keep skin and gown separate so cold lighting does not make them identical. |
 | Doctor Vale | Tall frame, aged face, weathered clinical clothing and readable hands. Preserve the user's supplied doctor as the reference. | Test patrol and chase at game scale, plus the face in the scare camera. Keep the coat readable against dark hospital walls. |
 | Survivors | Ordinary clothing with distinguishable outlines and subdued colors. | Check walking beside the player, at night, under the flashlight and on the radar. |
 
