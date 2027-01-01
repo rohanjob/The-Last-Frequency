@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { Point } from './game'
 import type { Lamp } from './world'
 import { dressing, type Scenery } from './scenery'
+import { corridor, plaster, rainSoaked, sedge } from './decay'
 
 export const size = 48,
   storey = 3.4
@@ -20,7 +21,42 @@ export const districts = [
   'Halden Outpost',
   'Abandoned hospital',
 ]
+export const tide = -6
+// Signed distance in metres to a chain of irregular islands. Both the chart
+// and the terrain sample this function. Tidal flats keep every crossing open.
+export function shore(x: number, z: number) {
+  const u = x - 1200 * Math.round(x / 1200)
+  const v = z - 864 * Math.round(z / 864)
+  const bend = 46 * Math.sin(z * 0.022 + x * 0.012) + 29 * Math.sin(x * 0.031 - z * 0.018)
+  // Continue a headland across a streaming boundary if the neighbouring
+  // ellipse reaches farther. A hard wrap here produces a straight cliff.
+  const radius = (dx: number) => {
+    const dz = v + 0.15 * dx
+    return Math.hypot(0.61 * dx, dz - 864 * Math.round(dz / 864))
+  }
+  const distance =
+    Math.abs(u) < 510 ? radius(u) : Math.min(radius(u), radius(u - 1200 * Math.sign(u)))
+  const edge =
+    286 -
+    distance +
+    bend +
+    17 * Math.cos(0.068 * x + 0.032 * z) +
+    8 * Math.sin(0.139 * z - 0.082 * x) +
+    4 * Math.cos(0.23 * x + 0.164 * z)
+  const core =
+    226 -
+    Math.hypot(u * 0.52, v * 0.96) +
+    14 * Math.sin(x * 0.053 - z * 0.06) +
+    6 * Math.cos(z * 0.16 + x * 0.09)
+  const island =
+    71 -
+    Math.hypot(Math.abs(u) - 465, 0.75 * (v - 195 * Math.sign(u))) +
+    bend * 0.45 +
+    9 * Math.cos(z * 0.137 + x * 0.083)
+  return Math.max(core, edge, island)
+}
 export function district(i: number, j: number) {
+  if (shore(i * size, j * size) < 28) return 0
   if (i === 0 && j === 0) return 4
   if (i === 3 && j === 0) return 5
   if (i >= 1 && i <= 8 && j >= -2 && j <= 1) return 2
@@ -35,7 +71,7 @@ export function district(i: number, j: number) {
   if (v >= 0.56 && v < 0.77 && i % 4 === 0 && j % 4 === 0) return 5
   return v < 0.42 ? 0 : v < 0.56 ? 1 : v < 0.77 ? 2 : v < 0.94 ? 3 : 4
 }
-function natural(x: number, z: number) {
+export function natural(x: number, z: number, coast = shore(x, z)) {
   const ridge = Math.max(0, Math.sin(z * 0.009 + x * 0.003) + Math.cos(x * 0.011) * 0.36)
   const height =
     18 * Math.sin(x * 0.007) * Math.cos(z * 0.012) +
@@ -48,14 +84,16 @@ function natural(x: number, z: number) {
     (1 - T.MathUtils.smoothstep(x, 406, 540)) *
     (1 - T.MathUtils.smoothstep(z, 16, 54)) *
     T.MathUtils.smoothstep(z, -185, -101)
-  return T.MathUtils.lerp(height, 4.1472 + 1.8 * Math.sin(x * 0.017), city)
+  const land = T.MathUtils.lerp(height, 4.1472 + 1.8 * Math.sin(x * 0.017), city)
+  const beach = tide + T.MathUtils.clamp(coast * 0.076, -0.24, 1.8)
+  return T.MathUtils.lerp(beach, Math.max(tide + 1.8, land), T.MathUtils.smoothstep(coast, 0, 115))
 }
 export function ground(x: number, z: number) {
   const i = cell(x),
     j = cell(z),
     a = i * size,
     b = j * size
-  const mix = T.MathUtils.smoothstep(Math.hypot(x - a, z - b), 10, 23)
+  const mix = T.MathUtils.smoothstep(Math.hypot(x - a, z - b), 11.5, 23)
   // Keep a clear, level approach between the first survivor and the station.
   if (i === 0 && j === 0)
     return T.MathUtils.lerp(
@@ -63,7 +101,11 @@ export function ground(x: number, z: number) {
       natural(x, z),
       T.MathUtils.smoothstep(Math.max(Math.abs(x), Math.abs(z)), 17, 24),
     )
-  return T.MathUtils.lerp(natural(a, b), natural(x, z), mix)
+  const elevation = natural(x, z)
+  if (mix === 1) return elevation
+  const zone = district(i, j)
+  if (zone === 0 || zone === 3) return elevation
+  return T.MathUtils.lerp(natural(a, b), elevation, mix)
 }
 export type Place = Point & {
   id: string
@@ -85,6 +127,7 @@ type Library = {
   pack: Scenery
 }
 export class Wilderness {
+  readonly waveTime = { value: 0 }
   root = new T.Group()
   places = new Map<string, Place>()
   private previous = ''
@@ -94,6 +137,7 @@ export class Wilderness {
     card: new T.PlaneGeometry(),
     stone: new T.DodecahedronGeometry(0.5),
     blade: new T.ConeGeometry(0.5, 1, 4),
+    sedge: sedge(),
   }
   private mats: Record<string, T.Material>
   private soil: T.MeshStandardMaterial
@@ -107,6 +151,7 @@ export class Wilderness {
     this.soil = lib.maps.duff.clone()
     this.soil.vertexColors = true
     this.soil.normalScale.setScalar(0.91)
+    rainSoaked(this.soil)
     this.mats = {
       ...lib.maps,
       leaf: lib.leaf,
@@ -115,6 +160,51 @@ export class Wilderness {
       pane: new T.MeshBasicMaterial({ map: lib.maps.wall.map }),
       door: lib.maps.wood.clone(),
       iron: lib.maps.metal.clone(),
+      paper: plaster(lib.maps.wall, true),
+      plaster: plaster(lib.maps.wall, false),
+      grass: new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true }),
+      water: new T.MeshStandardMaterial({
+        color: 0x456161,
+        roughness: 0.28,
+        metalness: 0.18,
+        transparent: true,
+        opacity: 0.84,
+        normalMap: lib.maps.road.normalMap,
+        normalScale: new T.Vector2(0.19, 0.19),
+      }),
+    }
+    // Derive ripples in world space so adjacent water tiles move together.
+    this.mats.water.onBeforeCompile = (s) => {
+      s.uniforms.waveTime = this.waveTime
+      s.vertexShader =
+        'varying vec2 sea;\n' +
+        s.vertexShader.replace(
+          '#include <begin_vertex>',
+          `
+        #include <begin_vertex>
+        sea=(modelMatrix*vec4(position,1.)).xz;
+      `,
+        )
+      s.fragmentShader =
+        'varying vec2 sea;uniform float waveTime;\n' +
+        s.fragmentShader
+          .replace(
+            '#include <normal_fragment_maps>',
+            `
+          vec2 f=sea+vec2(.16,-.075)*waveTime;
+          vec2 ripple=texture2D(normalMap,f*.32).xy+texture2D(normalMap,sea*.97-f*.46).yx-1.;
+          ripple.y+=.24*sin(f.y*11.+1.8*sin(f.x*4.+waveTime))+.1*sin(f.x*17.+f.y*28.);
+          normal=normalize(normal+mat3(viewMatrix)*vec3(ripple.x,0.,ripple.y)*.29);
+        `,
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `
+          float glint=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
+          outgoingLight+=vec3(.065,.102,.112)*glint;
+          #include <opaque_fragment>
+        `,
+          )
     }
     ;(this.mats.door as T.MeshStandardMaterial).color.setHex(0x603f2c)
     ;(this.mats.iron as T.MeshStandardMaterial).color.setHex(0x696454)
@@ -146,7 +236,7 @@ export class Wilderness {
     for (const place of this.places.values()) {
       const dx = Math.max(0, Math.abs(p.x - place.x) - size / 2),
         dz = Math.max(0, Math.abs(p.z - place.z) - size / 2)
-      place.details.visible = dx * dx + dz * dz < 39 * 39
+      place.details.visible = dx * dx + dz * dz < 54 * 54
       place.root.visible = dx * dx + dz * dz < 72 * 72
     }
   }
@@ -169,6 +259,7 @@ export class Wilderness {
     this.mats.pane.dispose()
     this.mats.door.dispose()
     this.mats.iron.dispose()
+    for (const name of ['grass', 'paper', 'plaster', 'water']) this.mats[name].dispose()
     Object.values(this.shapes).forEach((g) => g.dispose())
   }
   private build(i: number, j: number, id: string) {
@@ -199,16 +290,19 @@ export class Wilderness {
       obstacles: [],
       supply: { x: X - 3, z: Z - 2 },
     }
-    if (id === '0,0' || (rand() < 0.26 && !hospital)) site.person = { x: X + 1.45, z: Z + 10 }
+    if (id === '0,0' || (rand() < 0.26 && !hospital && shore(X + 1.45, Z + 10) > 4))
+      site.person = { x: X + 1.45, z: Z + 10 }
     const y = (x: number, z: number) => ground(X + x, Z + z) - Y
     const grid = new T.PlaneGeometry(size, size, 32, 32).rotateX(-Math.PI / 2)
     const pos = grid.attributes.position,
       uv = grid.attributes.uv,
       colors = []
+    let flooded = false
     for (let k = 0; k < pos.count; k++) {
       const x = pos.getX(k),
         z = pos.getZ(k)
       pos.setY(k, y(x, z))
+      if (pos.getY(k) + Y < tide) flooded = true
       const period = zone === 2 ? 5 : 3.65
       uv.setXY(k, (X + x) / period, (Z + z) / period)
       const path =
@@ -227,6 +321,7 @@ export class Wilderness {
               ? 0xbcbbb0
               : 0xaabb87,
       ).multiplyScalar(0.66 + 0.52 * rand())
+      if (pos.getY(k) + Y < tide + 1.4) tint.setHex(0xc5baa0)
       colors.push(tint.r, tint.g, tint.b)
     }
     grid.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
@@ -234,6 +329,13 @@ export class Wilderness {
     const soil = new T.Mesh(grid, zone === 2 ? this.asphalt : this.soil)
     soil.userData.unique = soil.receiveShadow = true
     root.add(soil)
+    if (flooded) {
+      const water = new T.Mesh(this.shapes.card, this.mats.water)
+      water.scale.set(size, size, 1)
+      water.rotation.x = -Math.PI / 2
+      water.position.y = tide - Y
+      root.add(water)
+    }
     const batches = new Map<string, { geo: string; mat: string; ms: T.Matrix4[]; cs: T.Color[] }>()
     const obj = new T.Object3D()
     function put(
@@ -258,7 +360,9 @@ export class Wilderness {
       obj.updateMatrix()
       b.ms.push(obj.matrix.clone())
       b.cs.push(
-        new T.Color(col).multiplyScalar(mat === 'lit' ? 2 : mat === 'pane' ? 3.2 : 0.87 + 0.19 * rand()),
+        new T.Color(col).multiplyScalar(
+          mat === 'lit' ? 2 : mat === 'pane' ? 3.2 : 0.87 + 0.19 * rand(),
+        ),
       )
     }
     function lamp(x: number, h: number, z: number, color: number, power: number) {
@@ -277,15 +381,25 @@ export class Wilderness {
         ((house || zone === 1) && Math.max(Math.abs(x), Math.abs(z)) < 12) ||
         (id === '0,0' && z > 11 && z < 17) ||
         (id === '0,0' && Math.abs(x) < 7 && z > 0) ||
-        zone === 2
+        zone === 2 ||
+        shore(X + x, Z + z) < 6
       )
         continue
       const h = y(x, z),
         height = 7 + rand() * 15,
         diam = 0.34 + rand() * 0.53
+      if (trees++ % 7 === 0) {
+        const tree = trees % 2 ? 'cedar' : 'snag'
+        const tall = Math.min(tree === 'cedar' ? 13 : 9, height * 0.9)
+        const width = Math.min(
+          tree === 'cedar' ? 0.92 : 0.65,
+          (Math.min(Math.abs(x), Math.abs(z)) - 1.45) / (tall * 0.33),
+        )
+        obstacle(x, z, tall * width * (tree === 'cedar' ? 0.066 : 0.101))
+        decor.add(tree, x, h - tall * 0.042, z, tall, n, width)
+        continue
+      }
       obstacle(x, z, diam * 0.4)
-      if (trees++ % 7 === 0)
-        decor.add(trees % 2 ? 'cedar' : 'snag', x, h - 0.48, z, Math.min(12, height * 0.86), n)
       put(x, h + height * 0.44, z, diam, height, diam, 0x635044, 'wood', 'trunk')
       for (let k = 0; k < 3; k++)
         put(
@@ -293,7 +407,7 @@ export class Wilderness {
           h + height * (n % 4 === 0 ? 0.55 : 0.735),
           z,
           height * (0.27 + rand() * 0.21),
-          height * (n % 4 === 0 ? 0.92 : 0.68),
+          height * (n % 4 === 0 ? 0.78 : 0.68),
           1,
           0x94b796,
           'leaf',
@@ -306,7 +420,8 @@ export class Wilderness {
       const x = rand() * 47 - 23,
         z = rand() * 47 - 23,
         h = y(x, z)
-      if ((house && Math.abs(x) < 7 && Math.abs(z) < 6) || zone === 2) continue
+      if ((house && Math.abs(x) < 7 && Math.abs(z) < 10) || zone === 2 || h + Y < tide + 0.18)
+        continue
       if (zone === 3 && n % 11 === 0 && Math.abs(x) > 4 && Math.abs(z) > 4) {
         const r = 0.45 + rand() * 1.7
         put(x, h - 0.1, z, r * 2.3, r * 2.5, r * 2, 0x666960, 'plain', 'stone', n)
@@ -383,7 +498,18 @@ export class Wilderness {
         for (const x of [-4, -2])
           for (const z of [-2.47, -1.53]) put(x, base + 0.4, z, 0.11, 0.84, 0.11, 0x353132)
         for (let k = 0; k < 9; k++)
-          put(-3, base + 0.92 + k * 0.018, -2, 0.39, 0.014, 0.28, 0xc7c4ae, 'plain', 'box', k * 0.22)
+          put(
+            -3,
+            base + 0.92 + k * 0.018,
+            -2,
+            0.39,
+            0.014,
+            0.28,
+            0xc7c4ae,
+            'plain',
+            'box',
+            k * 0.22,
+          )
         put(-3.94, base + 1.21, -2, 0.065, 0.64, 0.065, 0x34322c, 'metal', 'trunk')
         put(-3.94, base + 1.54, -2, 0.49, 0.32, 0.49, 0xffb55a, 'lit', 'trunk')
         lamp(-3.94, base + 1.37, -1.86, 0xffac62, 5)
@@ -401,8 +527,11 @@ export class Wilderness {
             rand() < 0.5 ? 0x514334 : 0x4b5455,
             'wood',
           )
-        put(0, base + 3.11, 0, 1.4, 0.08, 0.15, 0x96b2ac, 'lit')
-        lamp(0.3, base + 2.81, 0.6, 0x89bfd0, 5)
+        put(0, base + 3.09, 0, 1.61, 0.15, 0.29, 0x605948, 'metal')
+        for (const d of [-0.07, 0.07]) put(0, base + 3, d, 1.4, 0.05, 0.058, 0x96b2ac, 'lit')
+        lamp(0, base + 2.81, 0, hospital ? 0xa3dacf : 0xf5cc9b, 6)
+        lamp(0.04, base + 2.53, -4.77, 0xffa056, 3.2)
+        lamp(4.85, base + 2.65, base ? -3.6 : 3.6, 0xa6bec5, 5)
       }
       put(0, -0.09, 0, 13, 0.22, 11, 0x837c71, 'wood')
       put(0, 6.87, 0, 13.7, 0.34, 11.7, 0x393936, 'metal')
@@ -554,10 +683,42 @@ export class Wilderness {
         lamp(x, h + 5.2, 12, 0xffba83, 22)
       }
     }
-    // Scenery uses an independent seed so old saves retain their tree and door layout.
+    // Keep smaller details independent of the layout seed.
     let growth = 1 + Math.floor(hash(i + 734, j - 452) * 2147483645)
     const sample = () => (growth = (growth * 16807) % 2147483647) / 2147483647
+    let weatherSeed = 1 + Math.floor(hash(i + 48, j - 308) * 2147483645)
+    const weather = () => (weatherSeed = (weatherSeed * 16807) % 2147483647) / 2147483647
+    if (house) for (const base of [0, storey]) corridor(put, base, hospital, weather)
     if (zone !== 2) {
+      for (let n = 0; n < 218; n++) {
+        const x = weather() * 47 - 23.5,
+          z = weather() * 47 - 23.5
+        const edge = Math.min(Math.abs(x), Math.abs(z))
+        if (
+          edge < 1.35 ||
+          (house && Math.abs(x) < 7 && Math.abs(z) < 11) ||
+          shore(X + x, Z + z) < 1
+        )
+          continue
+        const shade = weather() > 0.52 ? 0x898458 : 0x606846
+        for (let k = 0; k < 4; k++) {
+          const a = x + weather() - 0.5,
+            b = z + weather() - 0.5
+          const w = 0.44 + weather() * 0.83
+          put(
+            a,
+            y(a, b),
+            b,
+            w,
+            w * (edge < 2.55 ? 0.58 : 1),
+            w,
+            shade,
+            'grass',
+            'sedge',
+            weather() * 6.28,
+          )
+        }
+      }
       if (forest) {
         // Fine trunks below a high canopy leave the trail open at eye level.
         for (let n = 0; n < 54; n++) {
@@ -565,6 +726,7 @@ export class Wilderness {
             z = sample() * 45 - 22.5
           if (
             Math.abs(z) < 2.6 ||
+            shore(X + x, Z + z) < 4 ||
             (house && Math.max(Math.abs(x), Math.abs(z)) < 12) ||
             (id === '0,0' && z > 11 && z < 17)
           )
@@ -622,7 +784,12 @@ export class Wilderness {
         const side = k % 2 ? 1 : -1
         const x = side * (2.2 + sample() * (k % 3 ? 4 : 18)),
           z = sample() * 44 - 22
-        if ((house && Math.abs(z) < 6.6 && Math.abs(x) < 7) || Math.abs(z) < 2) continue
+        if (
+          (house && Math.abs(z) < 10 && Math.abs(x) < 7) ||
+          Math.abs(z) < 2 ||
+          shore(X + x, Z + z) < 4
+        )
+          continue
         for (let n = 0; n < 3; n++) {
           const a = x + sample() - 0.5,
             b = z + sample() * 1.5 - 0.75
@@ -633,12 +800,13 @@ export class Wilderness {
           obstacle(x, z, 0.42)
         }
       }
-      if (zone === 0) {
+      if (zone === 0 && shore(X, Z) > 20) {
         for (const s of [-1, 1]) {
-          const x = s * (3.1 + sample() * 1.3),
-            z = -7 + s * 2
-          decor.add('snag', x, y(x, z) - 0.38, z, 8.9 + sample() * 3, sample() * 6.28)
-          obstacle(x, z, 0.48)
+          const x = s * (4.1 + sample() * 1.8),
+            z = -7 + s * 2 + weather() * 3
+          if (site.obstacles.some((o) => Math.hypot(o.x - X - x, o.z - Z - z) < 1.75)) continue
+          decor.add('snag', x, y(x, z) - 0.42, z, 8.1 + sample() * 2, sample() * 6.28, 0.67)
+          obstacle(x, z, 0.67)
           decor.add('stump', s * 2.92, y(s * 2.92, z + 2) - 0.13, z + 2, 0.85, s)
           obstacle(s * 2.92, z + 2, 0.37)
         }
@@ -657,7 +825,8 @@ export class Wilderness {
       const x = side * 5,
         z = 7.9
       decor.add('wagon', x, y(x, z), z, 4.5, angle)
-      for (const d of [-1.38, 0, 1.38]) obstacle(x + Math.cos(angle) * d, z - Math.sin(angle) * d, 0.87)
+      for (const d of [-1.38, 0, 1.38])
+        obstacle(x + Math.cos(angle) * d, z - Math.sin(angle) * d, 0.87)
       decor.add('chair', -side * 2.55, 0, 6.75, 1, -side * 0.82)
       obstacle(-side * 2.55, 6.75, 0.35)
       if (zone === 2) {
@@ -667,7 +836,8 @@ export class Wilderness {
         obstacle(-side * 5.55, 6.51, 0.81)
         const duct = sample() > 0.5 ? -4 : 4
         put(duct, 7.54, 0.8, 3, 1, 1.76, 0x727670, 'metal')
-        for (let n = 0; n < 10; n++) put(duct, 7.15 + n * 0.08, 1.72, 2.7, 0.04, 0.09, 0x222523, 'metal')
+        for (let n = 0; n < 10; n++)
+          put(duct, 7.15 + n * 0.08, 1.72, 2.7, 0.04, 0.09, 0x222523, 'metal')
         for (let k = 0; k < 3; k++) {
           const px = -duct + k * 0.43,
             h = 1.26 + sample() * 2.29
@@ -764,7 +934,7 @@ export class Wilderness {
       for (const base of [0, storey]) {
         put(-1.59, base + 0.046, 0, 9.58, 0.04, 10.9, 0x8f9c95, 'tile')
         for (const z of [-3.72, 2.28]) {
-          const x = z > 0 ? -3 : 1.68
+          const x = z > 0 ? -3 : 2.31
           obstacle(x, z, 0.64)
           put(x, base + 0.72, z, 1.17, 0.18, 2.13, 0x89928e, 'metal')
           put(x, base + 0.9, z, 1.11, 0.2, 2.08, 0xbcb199, 'plain')
@@ -793,7 +963,8 @@ export class Wilderness {
       })
       mesh.receiveShadow = true
       mesh.castShadow = b.mat !== 'lit' && b.mat !== 'pane' && b.geo === 'box'
-      root.add(mesh)
+      if (['grass', 'paper', 'plaster'].includes(b.mat)) details.add(mesh)
+      else root.add(mesh)
     }
     return site
   }

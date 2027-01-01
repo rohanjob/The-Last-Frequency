@@ -1,10 +1,22 @@
 import * as T from 'three'
 import { fresh, range, type State, type Cue, type Hunter, type Point } from './game'
-import { Wilderness, ground, district, districts, storey, size, type Place } from './wilderness'
+import {
+  Wilderness,
+  ground,
+  district,
+  districts,
+  storey,
+  size,
+  tide,
+  shore,
+  type Place,
+} from './wilderness'
+import { RadarTerrain, atlas } from './chart'
 import { Travellers, nameOf } from './travellers'
 import type { Spirit } from './spirits'
 import type { Lamp } from './world'
 import { Vehicle, fleet, type Parking } from './vehicles'
+import { partitions } from './decay'
 
 const key = 'halden.infinity.1'
 type Save = {
@@ -28,6 +40,21 @@ export class InfinityRun {
   private apparition = -1
   private scareAt = 0
   private roadAt = 0
+  watcher?: Point & {
+    y: number
+    start: number
+    stare: number
+    away: number
+    rushing: boolean
+    inside: boolean
+  }
+  private watchAt = 0
+  private lastHall = ''
+  private nextKnock = 0
+  private firstTrail = true
+  get flooded() {
+    return this.height < tide
+  }
   root = new T.Group()
   team = new Travellers()
   nearby: Place[] = []
@@ -82,10 +109,12 @@ export class InfinityRun {
     this.root.add(land.root, this.team.root)
     land.stream(this.p, this.p.open)
     this.active = land.at(this.p)
+    if (!this.active.house) this.high = false
     this.height = this.floor()
     this.relocate(hunter, 1.98, 42)
     this.relocate(this.ghost, -1.44, 31)
     this.next = this.p.time + 15
+    this.watchAt = this.p.time + 7
     this.warning = this.p.time + 5
     this.lastSave = this.p.time
     this.refresh(false)
@@ -117,6 +146,7 @@ export class InfinityRun {
     body.z = this.p.z - Math.cos(this.p.yaw + angle) * d
   }
   get label() {
+    if (this.flooded) return 'The Drowned Reach'
     return districts[this.active.zone] + (this.indoor ? (this.high ? ' • 2F' : ' • 1F') : '')
   }
   get location() {
@@ -142,7 +172,8 @@ export class InfinityRun {
         'Search the upstairs desk for the last tape',
         'Ward cleared • leave before the doctor returns',
       ][this.haunt]
-    if (this.target) return 'Beacon • ' + distance(range(this.p, this.target)) + '   /   Tab to change'
+    if (this.target)
+      return 'Beacon • ' + distance(range(this.p, this.target)) + '   /   Tab to change'
     if (this.indoor && this.p.taken.includes(this.cache))
       return 'Supplies collected • use the east stairs to change floors'
     if (this.indoor)
@@ -153,44 +184,9 @@ export class InfinityRun {
       ? 'Green signal • meet ' + nameOf(this.nearby[0])
       : 'Tab • map, vehicles and abandoned hospital'
   }
-  atlas(canvas: HTMLCanvasElement) {
-    const c = canvas.getContext('2d')!
-    const a = this.active
-    c.fillStyle = '#08131a'
-    c.fillRect(0, 0, 880, 320)
-    c.font = '25px monospace'
-    c.textAlign = 'center'
-    for (let i = -7; i <= 7; i++)
-      for (let j = -3; j <= 3; j++) {
-        const zone = district(a.x / size + i, a.z / size + j)
-        const x = 440 + a.x + i * size - this.p.x,
-          z = 160 + a.z + j * size - this.p.z
-        c.fillStyle = ['#112e28', '#312535', '#273643', '#19232d', '#3d3025', '#501f26'][zone]
-        c.fillRect(x - 23, z - 23, 46, 46)
-        c.fillStyle = ['#548374', '#b294bc', '#879bad', '#607585', '#d4ab71', '#ff8882'][zone]
-        c.fillText(['♠', '✝', '▤', '△', '⌂', '✚'][zone], x, z + 8)
-      }
-    function dot(at: Point, color: string, r: number) {
-      c.fillStyle = color
-      c.shadowBlur = 10
-      c.shadowColor = color
-      c.beginPath()
-      c.arc(440 + at.x - aPlayer.x, 160 + at.z - aPlayer.z, r, 0, 2 * Math.PI)
-      c.fill()
-    }
-    const aPlayer = this.p
-    for (const v of this.vehicles) dot(v.pos, v.bike ? '#e495ff' : '#64f1ff', 5)
-    for (const s of this.nearby) dot(s.person!, '#53efaf', 6)
-    if (this.target) dot(this.target, '#ffc453', 9)
-    dot(this.hunter, '#ff424f', 7)
-    dot(this.ghost, '#73ceff', 7)
-    dot(this.p, 'white', 6)
-    c.shadowBlur = 0
-    c.fillStyle = '#ebd6a8'
-    c.fillText('↑ N', 828, 38)
-    c.fillRect(788, 271, 48, 3)
-    c.font = '17px monospace'
-    c.fillText('48 m', 812, 297)
+  private radarTerrain = new RadarTerrain()
+  atlas(canvas: HTMLCanvasElement, resume: () => void) {
+    atlas(this, canvas, resume)
   }
   route(zone: number) {
     if (zone >= 6) {
@@ -212,7 +208,7 @@ export class InfinityRun {
           if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue
           const x = this.active.x + i * size,
             z = this.active.z + j * size
-          if (district(x / size, z / size) !== zone) continue
+          if (district(x / size, z / size) !== zone || shore(x, z) < 15) continue
           const away = range(this.p, { x, z })
           if (away < d && (away > 18 || zone === 5)) {
             this.target = { x, z: z + ([2, 4, 5].includes(zone) ? 7 : 0) }
@@ -233,7 +229,12 @@ export class InfinityRun {
     const a = this.land.at({ x, z })
     if (!a) return false
     const radius = this.ride && !this.ride.bike ? 0.93 : 0.26
-    if (this.ride && a.house && Math.abs(x - a.x) < 6.65 + radius && Math.abs(z - a.z) < 5.65 + radius)
+    if (
+      this.ride &&
+      a.house &&
+      Math.abs(x - a.x) < 6.65 + radius &&
+      Math.abs(z - a.z) < 5.65 + radius
+    )
       return false
     for (const v of this.vehicles) {
       if (v === this.ride) continue
@@ -250,7 +251,10 @@ export class InfinityRun {
     // A saved position from an older build can overlap newly placed scenery.
     for (const o of a.obstacles) {
       const d = (x - o.x) ** 2 + (z - o.z) ** 2
-      if (d < (o.r + radius) ** 2 && (this.ride || d <= (this.p.x - o.x) ** 2 + (this.p.z - o.z) ** 2))
+      if (
+        d < (o.r + radius) ** 2 &&
+        (this.ride || d <= (this.p.x - o.x) ** 2 + (this.p.z - o.z) ** 2)
+      )
         return false
     }
     if (!a.house) return true
@@ -259,10 +263,19 @@ export class InfinityRun {
     if (Math.abs(Math.abs(x) - 6.5) < 0.38 && Math.abs(z) < 5.86) return false
     if (Math.abs(x) < 6.8) {
       if (Math.abs(z + 5.5) < 0.38) return false
-      if (Math.abs(z - 5.5) < 0.38 && (this.high || Math.abs(x) > 0.78 || !this.p.open.includes(a.id)))
+      if (
+        Math.abs(z - 5.5) < 0.38 &&
+        (this.high || Math.abs(x) > 0.78 || !this.p.open.includes(a.id))
+      )
         return false
     }
     if (Math.abs(x + 3) < 1.55 && Math.abs(z + 2) < 0.88) return false
+    for (const wall of partitions) {
+      const distance = (px: number, pz: number) =>
+        Math.hypot(px - wall.x, pz - T.MathUtils.clamp(pz, wall.from, wall.to))
+      const d = distance(x, z)
+      if (d < 0.35 && d <= distance(this.p.x - a.x, this.p.z - a.z)) return false
+    }
     if (x < -5.07 && x > -6.5 && z > -1.8 && z < 3.8) return false
     if (Math.abs(x - 3.32) < 0.24 && Math.abs(z) < 3.23) return false
     if (x > 3.32 && x < 6.5) {
@@ -278,7 +291,8 @@ export class InfinityRun {
     if (this.permitted(p.x + dx, p.z)) p.x += dx
     if (this.permitted(p.x, p.z + dz)) p.z += dz
     const a = this.active
-    if (a.house && p.x - a.x > 3.32 && p.x - a.x < 6.5 && Math.abs(p.z - a.z) < 3) this.high = p.z < a.z
+    if (a.house && p.x - a.x > 3.32 && p.x - a.x < 6.5 && Math.abs(p.z - a.z) < 3)
+      this.high = p.z < a.z
     this.travelled += Math.hypot(p.x - oldX, p.z - oldZ)
     this.land.stream(p, p.open)
     this.active = this.land.at(p)
@@ -331,14 +345,111 @@ export class InfinityRun {
     }
   }
   private startScare(kind: number, delay: number) {
+    this.watcher = undefined
+    this.watchAt = this.p.time + 12
     this.apparition = kind
     this.scareAt = this.p.time + delay
     this.delay = Math.max(this.delay, this.scareAt + 3)
   }
+  private watch(dt: number) {
+    const p = this.p,
+      t = p.time,
+      a = this.active
+    if (this.ride || this.apparition >= 0 || t < this.distracted || t < this.delay) {
+      if (this.watcher) this.watchAt = t + 12
+      this.watcher = undefined
+      return false
+    }
+    const hall = this.indoor && Math.abs(p.x - a.x) < 1.16 && Math.abs(p.z - a.z) > 2.6
+    const firstHall = hall && this.lastHall !== this.cache
+    const trail = !this.indoor && (a.zone === 0 || a.zone === 1 || a.zone === 3)
+    if (
+      !this.watcher &&
+      (firstHall ||
+        (trail && (this.firstTrail || t >= this.watchAt)) ||
+        (hall && t >= this.watchAt))
+    ) {
+      let x = a.x,
+        z = a.z + (p.z > a.z ? -3.91 : 3.91)
+      if (trail) {
+        const distance = this.firstTrail ? 12 : 11 + Math.random() * 4,
+          angle = p.yaw + (this.firstTrail ? 0.055 : (Math.random() - 0.5) * 0.34)
+        x = p.x - Math.sin(angle) * distance
+        z = p.z - Math.cos(angle) * distance
+        for (let k = 1; k <= 10; k++) {
+          const pt = { x: p.x + ((x - p.x) * k) / 10, z: p.z + ((z - p.z) * k) / 10 }
+          const place = this.land.at(pt)
+          if (
+            (place.house && Math.abs(pt.x - place.x) < 7 && Math.abs(pt.z - place.z) < 6) ||
+            place.obstacles.some((o) => range(pt, o) < o.r + 0.32) ||
+            ground(pt.x, pt.z) > this.height + ((ground(x, z) - this.height) * k) / 10 + 0.9
+          )
+            return false
+        }
+        this.firstTrail = false
+      } else this.lastHall = this.cache
+      this.watcher = {
+        x,
+        z,
+        y: hall ? this.height : ground(x, z),
+        start: t,
+        stare: 0,
+        away: 0,
+        rushing: false,
+        inside: this.indoor,
+      }
+      this.nextKnock = t + 0.94
+      this.cue('rap', this.watcher)
+      this.watchAt = t + 24 + Math.random() * 28
+    }
+    const w = this.watcher
+    if (!w) return false
+    const d = range(w, p),
+      age = t - w.start
+    const gaze =
+      ((p.x - w.x) * Math.sin(p.yaw) + (p.z - w.z) * Math.cos(p.yaw)) * Math.cos(p.pitch) +
+      (w.y - this.height) * Math.sin(p.pitch)
+    const watching = gaze > Math.hypot(d, w.y - this.height) * 0.89
+    if (t >= this.nextKnock) {
+      this.cue('whisper', w)
+      this.nextKnock = Infinity
+    }
+    if (watching) {
+      w.away = 0
+      w.stare += dt
+    } else w.away += dt
+    if (
+      w.away > 0.52 ||
+      age > 5.5 ||
+      w.inside !== this.indoor ||
+      (w.inside && Math.abs(p.x - a.x) > 1.27)
+    ) {
+      this.watcher = undefined
+      this.cue('static', w)
+    } else if (w.rushing) {
+      const stride = Math.min(1, (dt * 24) / Math.max(d, 0.01))
+      w.x += (p.x - w.x) * stride
+      w.z += (p.z - w.z) * stride
+      w.y += (this.height - w.y) * stride
+      if (d < 1.45) {
+        this.watcher = undefined
+        if (!watching) return false
+        this.cue('hit')
+        this.cue('tear')
+        this.delay = t + 3.5
+        return true
+      }
+    } else if (watching && (w.stare > 1.75 || d < 3.8)) {
+      w.rushing = true
+      this.cue('static')
+    }
+    return false
+  }
   get action() {
     const p = this.p,
       a = this.active
-    if (this.ride) return Math.abs(this.ride.speed) > 1 ? 'Brake to exit' : 'Leave ' + this.ride.name
+    if (this.ride)
+      return Math.abs(this.ride.speed) > 1 ? 'Brake to exit' : 'Leave ' + this.ride.name
     const vehicle = this.parked
     if (vehicle) return (vehicle.bike ? 'Ride ' : 'Drive ') + vehicle.name
     if (this.nearby[0] && range(this.nearby[0].person!, p) < 2.8)
@@ -508,13 +619,13 @@ export class InfinityRun {
     }
     if (this.joined.length) p.hp = Math.min(100, p.hp + dt * Math.min(2, 0.42 * this.joined.length))
     if (Math.floor(t / 18) !== Math.floor((t - dt) / 18)) this.cue('thunder')
-    if (t >= this.next) {
+    if (t >= this.next && !this.watcher && t >= this.delay) {
       const ghost = Math.random() < 0.5 ? g : h
       this.relocate(ghost, (Math.random() - 0.5) * 1.35, 8 + Math.random() * 5)
       this.cue('static')
       this.next = t + 24 + Math.random() * 37
     }
-    let scare = -1
+    let scare = this.watch(dt) ? 4 : -1
     if (this.apparition >= 0 && t >= this.scareAt) {
       scare = this.apparition
       this.apparition = -1
@@ -529,7 +640,15 @@ export class InfinityRun {
       const target = distracted ? this.lure! : p
       const chasing = !distracted && d < (run ? 34 : p.crouch && !p.light ? 7 : 19)
       enemy.yaw = Math.atan2(target.x - enemy.x, target.z - enemy.z)
-      const pace = chasing ? (girl ? 3.15 : 2.84) : distracted ? 3.8 : p.crouch && !p.light ? 0.26 : 1.05
+      const pace = chasing
+        ? girl
+          ? 3.15
+          : 2.84
+        : distracted
+          ? 3.8
+          : p.crouch && !p.light
+            ? 0.26
+            : 1.05
       if (range(enemy, target) > 0.65) {
         enemy.x += dt * pace * Math.sin(enemy.yaw)
         enemy.z += dt * pace * Math.cos(enemy.yaw)
@@ -545,6 +664,7 @@ export class InfinityRun {
           this.say('“' + (girl ? 'She’s close' : 'The doctor is coming') + '. Move!”', 1.7)
       }
       if (d < 1.65 && t >= this.delay && !distracted) {
+        this.watcher = undefined
         scare = girl ? 0 : 3
         this.delay = t + 7
         this.catches++
@@ -581,11 +701,10 @@ export class InfinityRun {
     ctx.fillStyle = '#031115ed'
     ctx.fillRect(0, 0, 400, 400)
     ctx.translate(200, 200)
+    this.radarTerrain.draw(ctx, p)
     for (const a of this.land.places.values()) {
       const x = (a.x - p.x) * 3,
         z = (a.z - p.z) * 3
-      ctx.fillStyle = ['#112923', '#302736', '#1c252e', '#20292a', '#142a29', '#53232e'][a.zone]
-      ctx.fillRect(x - 71, z - 71, 142, 142)
       if (a.house) {
         ctx.fillStyle = '#657579'
         ctx.fillRect(x - 19.5, z - 16.5, 39, 33)
@@ -595,11 +714,6 @@ export class InfinityRun {
         ctx.fillRect(x - 4, z + 13, 8, 5)
         ctx.fillStyle = '#d2def0'
         for (let j = 0; j < 4; j++) ctx.fillRect(x + 8, z - 8 + j * 4, 6, 2)
-      }
-      if (a.zone === 1) {
-        ctx.fillStyle = '#b5afbe'
-        ctx.fillRect(x - 3, z - 13, 6, 26)
-        ctx.fillRect(x - 10, z - 7, 20, 5)
       }
       if (a.zone === 3) {
         ctx.strokeStyle = '#738582'
@@ -631,6 +745,7 @@ export class InfinityRun {
     if (this.target) dot(this.target, '#ffcf51', 9)
     dot(this.ghost, '#73ceff', 10)
     dot(this.hunter, '#ff424f', 10)
+    if (this.watcher) dot(this.watcher, '#ff86ac', 10)
     ctx.shadowBlur = 0
     ctx.fillStyle = '#fff'
     ctx.font = 'bold 24px monospace'

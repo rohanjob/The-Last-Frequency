@@ -12,6 +12,8 @@ The expanded edition doubles the width and length of the existing areas. Only on
 
 Move with WASD and look with the mouse or arrows. Click the game to regain mouse capture. Hold left Shift to sprint. Press C to crouch, E to interact or hide, F for the flashlight, B for a fresh battery, H for first aid and Q to throw a noise lure. Tab opens notes and the map legend. Space skips scenes. P or Escape pauses. Use the arrow keys to fine-tune the FM dial.
 
+In Infinity Mode, press **Tab** to see the coast, zoom in on roads or click to set a beacon. Cross the tidal flats on foot or in a vehicle. If a pink dot appears and you hear knocking, look away from the Watcher or press **Q**.
+
 The map points north. Gold diamonds mark the current objective, green diamonds mark hiding places, red marks the doctor, blue marks Iris and violet marks the other spirits. Dots on the edge show direction. Crouch with the light off to reduce detection. Hide to break pursuit. The doctor can open doors. Iris drains your light and shades can hurt you.
 
 | Chapter | Stages | Route |

@@ -151,12 +151,57 @@ nav button {
 }
 #atlas {
   width: 100%;
+  cursor: crosshair;
   border: 1px solid #35494a;
 }
-article:has(#atlas) button {
+article:has(#atlas) {
+  width: min(96vw, 105vh, 1080px);
+  padding: clamp(14px, 2.6vh, 28px);
+}
+article:has(#atlas) h2 {
+  margin: 0;
+  font-size: clamp(22px, 3.7vh, 36px);
+}
+.chart-tools,
+.map-key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: clamp(10px, 1.55vh, 16px);
+  color: #c2cacb;
+}
+.map-key {
+  padding: 1.5vh 0;
+  border-bottom: 1px solid #35494a;
+  margin-bottom: 0.75vh;
+}
+.map-key span:before {
+  content: '';
   display: inline-block;
-  width: 50%;
-  font-size: 16px;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.45em;
+  border-radius: 50%;
+  background: var(--ink);
+}
+#magnify {
+  color: #e9bb82;
+  font-size: 14px;
+  margin: 0;
+}
+article:has(#atlas) > button {
+  display: inline-block;
+  width: 25%;
+  margin: 0;
+  letter-spacing: 0.06em;
+  font-size: clamp(13px, 2vh, 19px);
+}
+@media (max-width: 600px) {
+  article:has(#atlas) > button {
+    width: 50%;
+  }
 }
 nav button:focus-visible,
 nav button:hover:enabled,

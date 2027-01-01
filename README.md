@@ -16,7 +16,9 @@ Choose **Infinity Mode** on the title screen to start or resume a separate, endl
 - Approach a vehicle and press **E**. Use **W/S** to accelerate or reverse, **A/D** to steer, **Space** to brake and **E** to get off once stopped. Parking locations save with the journey. Watch the road for apparitions.
 - Head east to St. Agnes Emergency or select **Abandoned hospital** on the map. Open the front door, read the patient register at the west desk, then climb the east stairs to find the tape at the upstairs desk. Both wards are accessible. The isolation block above them is sealed.
 
-- Press **Tab** to pause and place a gold beacon. The small radar points north and has 20 m rings. Iris is blue and the doctor is red. Both can pass through walls.
+- Press **Tab** for the field map. Zoom from the coastline down to street level, then click anywhere to place a gold beacon and resume. The map and north-up radar share the terrain beneath your feet. The radar rings are 20 m apart.
+- Walk, cycle or drive across the shallow tidal flats to reach the next landmass. The water never ends your run.
+- Iris is blue and the doctor is red. Both can pass through walls. A pink dot and a knock warn you of the Watcher in the woods or a hallway. Look away or use **Q** before it rushes you.
 - Walk up to a green signal and press **E** to invite a survivor. Survivors bring first aid, warn you and help you recover. Up to six companions follow your actual footsteps on screen. Additional recruits count toward the party.
 - Press **E** at a front door. Take the stairs on the east side from south to north. Search the west desk on each floor for supplies.
 - **Q** diverts the ghosts for six seconds. Crouch with the light off to reduce detection. The flashlight slowly recharges when switched off.
@@ -59,7 +61,7 @@ Each chapter has ten stages. The next chapter unlocks after the last assignment.
 | E | Interact, hide or leave a locker |
 | F · B | Toggle flashlight or replace its battery |
 | Q · H | Throw a noise lure or use first aid |
-| Tab | Review notes and the map legend |
+| Tab | Review campaign notes or open the Infinity field map |
 | Space · P or Esc | Skip a scene or pause |
 | Left and right arrows | Adjust the radio in small steps |
 
@@ -99,6 +101,8 @@ Run `npm run dev` for local development. After editing, run `npm run build` befo
 ```sh
 npm test
 node game/tests/infinity.mjs
+node game/tests/watch.mjs
+node game/tests/road.mjs
 node game/tests/audio.mjs
 node game/tests/live.mjs
 node game/tests/shots.mjs

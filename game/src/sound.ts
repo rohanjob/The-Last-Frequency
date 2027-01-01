@@ -30,7 +30,8 @@ export class Soundscape {
         a = b.getChannelData(0)
       for (let j = 0; j < a.length; j++)
         a[j] =
-          ((seed = (seed * 16807) % 2147483647) / 1073741824 - 1) * Math.pow(1 - j / a.length, decay)
+          ((seed = (seed * 16807) % 2147483647) / 1073741824 - 1) *
+          Math.pow(1 - j / a.length, decay)
       return b
     }
     this.noise = buffer(5, 0)
@@ -151,6 +152,18 @@ export class Soundscape {
         burst(74, 34, 0.25, 0.14, 0, 'sine')
         burst(68, 40, 0.24, 0.105, 0.18, 'sine')
         break
+      case 'rap':
+        for (const delay of [0, 0.14, 0.57]) {
+          burst(177, 60, 0.17, 0.66, delay, 'sine')
+          burst(1260, 280, 0.115, 0.68, delay, 'noise', 3)
+        }
+        break
+      case 'tear':
+        burst(185, 42, 0.67, 0.71, 0, 'sawtooth')
+        burst(2270, 260, 0.55, 0.58, 0.01, 'noise', 6)
+        burst(460, 1160, 0.35, 0.46, 0.08, 'noise', 22)
+        burst(1160, 168, 0.52, 0.36, 0.42, 'noise', 13)
+        break
       case 'door':
         burst(180, 76, 0.62, 0.83)
         burst(631, 180, 1.2, 0.079, 0.08, 'triangle')
@@ -192,7 +205,13 @@ export class Soundscape {
         burst(3400, 680, 0.093, 0.14)
     }
   }
-  update(p: State, h: Hunter, volume: number, mode: string, ride?: { speed: number; bike: boolean }) {
+  update(
+    p: State,
+    h: Hunter,
+    volume: number,
+    mode: string,
+    ride?: { speed: number; bike: boolean },
+  ) {
     const c = this.ctx
     if (!c) return
     const t = c.currentTime,
@@ -218,8 +237,16 @@ export class Soundscape {
     const threat = h.state === 'chase',
       quiet = mode !== 'play' && mode !== 'clip'
     const speed = Math.abs(ride?.speed ?? 0)
-    this.motor.frequency.setTargetAtTime(44 + speed * 2.2 + (speed % 9) * 5 + Math.sin(t * 17), t, 0.085)
-    this.engine.gain.setTargetAtTime(!quiet && ride && !ride.bike ? 0.084 + speed * 0.003 : 0, t, 0.08)
+    this.motor.frequency.setTargetAtTime(
+      44 + speed * 2.2 + (speed % 9) * 5 + Math.sin(t * 17),
+      t,
+      0.085,
+    )
+    this.engine.gain.setTargetAtTime(
+      !quiet && ride && !ride.bike ? 0.084 + speed * 0.003 : 0,
+      t,
+      0.08,
+    )
     if (!quiet && ride?.bike && speed > 0.6 && this.chain < t) {
       this.play('chain', p)
       this.chain = t + 0.5 / speed

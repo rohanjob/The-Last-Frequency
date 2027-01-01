@@ -118,7 +118,13 @@ function sculpt(name: Prop) {
         branch(p, q, 0.15 - i * 0.008, 0.074, bark)
         branch(q, tip, 0.083, 0.014, 0x655448)
         branch(q, q.clone().addScaledVector(d, 1.06).addScaledVector(up, 0.22), 0.061, 0.012, bark)
-        branch(tip, tip.clone().addScaledVector(d, 0.72).addScaledVector(up, 0.56), 0.026, 0.006, steel)
+        branch(
+          tip,
+          tip.clone().addScaledVector(d, 0.72).addScaledVector(up, 0.56),
+          0.026,
+          0.006,
+          steel,
+        )
       }
     }
   } else if (name === 'stone') {
@@ -202,7 +208,10 @@ function sculpt(name: Prop) {
         [0.34, -0.12],
         [0.084, 0.36],
       ]) {
-        paint(new T.TorusGeometry(r, 0.026, 5, 20).rotateY(Math.PI / 2).translate(0.34 * s, r, z), black)
+        paint(
+          new T.TorusGeometry(r, 0.026, 5, 20).rotateY(Math.PI / 2).translate(0.34 * s, r, z),
+          black,
+        )
         for (let j = 0; j < 8; j++)
           branch(
             vec(0.34 * s, r, z),
@@ -275,6 +284,23 @@ export async function scenery(wood: T.MeshStandardMaterial) {
       }
       const center = bounds.getCenter(new T.Vector3()),
         size = bounds.getSize(new T.Vector3())
+      // Irregular crowns aren't centred over the roots. Pivot at the lower stem.
+      if (name === 'cedar' || name === 'snag') {
+        let x = 0,
+          z = 0,
+          count = 0
+        for (const { geometry } of parts) {
+          const p = geometry.attributes.position
+          for (let k = 0; k < p.count; k++) {
+            const h = (p.getY(k) - bounds.min.y) / size.y
+            if (h < 0.08 || h > 0.15) continue
+            x += p.getX(k)
+            z += p.getZ(k)
+            count++
+          }
+        }
+        if (count) center.set(x / count, 0, z / count)
+      }
       const scale = 1 / (name === 'wagon' ? Math.max(size.x, size.z) : size.y)
       for (const { geometry } of parts) {
         geometry.translate(-center.x, -bounds.min.y, -center.z)
@@ -290,10 +316,10 @@ export async function scenery(wood: T.MeshStandardMaterial) {
 export function dressing(pack: Pack, parent: T.Object3D) {
   const transforms = new Map<Prop, T.Matrix4[]>()
   const obj = new T.Object3D()
-  function add(name: Prop, x: number, y: number, z: number, size: number, yaw = 0) {
+  function add(name: Prop, x: number, y: number, z: number, size: number, yaw = 0, width = 1) {
     if (!transforms.has(name)) transforms.set(name, [])
     obj.position.set(x, y, z)
-    obj.scale.setScalar(size)
+    obj.scale.set(size * width, size, size * width)
     obj.rotation.y = yaw
     obj.updateMatrix()
     transforms.get(name)!.push(obj.matrix.clone())

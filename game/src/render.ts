@@ -4,6 +4,7 @@ import { actors } from './actors'
 import { flashlight } from './flashlight'
 import type { InfinityRun } from './infinity'
 import { Wilderness } from './wilderness'
+import { watcherModel } from './watcher'
 import { world } from './world'
 import { center, outdoors } from './chapters'
 import type { Spirit } from './spirits'
@@ -92,6 +93,8 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
   rim.position.set(-0.45, -0.25, 0)
   fright.add(rim, new T.HemisphereLight(0xc4edff, 0x674152, 1.4))
   const [map, cast] = await Promise.all([world(site), actors(scene)])
+  const watcher = watcherModel()
+  scene.add(watcher.root)
   const shades = [1, 2].map((n) => {
     const g = new T.Group()
     const points = [
@@ -395,6 +398,8 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     const t = p.time + ct,
       L = settings.level
     const { doctor, girl } = cast
+    watcher.root.visible = !!run?.watcher
+    if (run && (run.watcher || (scare && kind === 4))) watcher.pose(t, run, scare)
     doctor.visible = h.state !== 'dormant' && range(h, p) > 0.48
     doctor.position.set(h.x, 0, h.z)
     doctor.rotation.y = h.yaw
@@ -426,7 +431,8 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
       girl.visible = false
       doctor.visible = false
       girl.scale.setScalar(1)
-      if (clip === 'intro') look(-3.4 + ct * 0.38, 2.4 - ct * 0.09, 18 - ct * 0.84, 0, 6 - ct * 0.33, 0)
+      if (clip === 'intro')
+        look(-3.4 + ct * 0.38, 2.4 - ct * 0.09, 18 - ct * 0.84, 0, 6 - ct * 0.33, 0)
       if (clip === 'girl' || clip === 'tape') {
         const tape = clip === 'tape'
         girl.visible = ct < 4.62
@@ -466,7 +472,11 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
         L,
         outside || pos.z > -7 || clip === 'end' || (pos.x > 22 && pos.z < -17),
       )
-    cast.update(t, clip ? ct * 4 : h.stride, h.windup > 0 ? Math.sin((h.windup / 0.45) * Math.PI) : 0)
+    cast.update(
+      t,
+      clip ? ct * 4 : h.stride,
+      h.windup > 0 ? Math.sin((h.windup / 0.45) * Math.PI) : 0,
+    )
     for (const [s, obj] of [
       [map.ds, doctor],
       [map.gs, girl],
@@ -519,14 +529,16 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     sky.intensity = L < 3 ? 1.45 : outside ? 0.68 : 0.39
     moon.intensity = outside ? (flash ? 2.8 : 0.72) : 0.055
     if (run) {
-      fog.color.set(flash && outside ? 0x8699aa : outside ? 0x273f4c : 0x0d151c)
-      fog.density = outside ? 0.041 : 0.054
-      sky.intensity = outside ? 0.45 : 0.13
+      fog.color.set(flash && outside ? 0x899c9f : outside ? 0x435554 : 0x141a19)
+      fog.density = outside ? 0.048 + 0.006 * Math.sin(t * 0.17) : 0.056
+      sky.intensity = outside ? 0.48 : 0.13
       moon.intensity = outside ? (flash ? 3 : 0.44) : 0.025
     }
     const on = (p.light && !p.hidden && !clip) || ['girl', 'doctor', 'lab', 'tape'].includes(clip)
     torch.intensity = on ? (p.battery < 16 && Math.sin(t * 43) > 0.65 ? 5 : clip ? 6 : 15) : 0
-    if (run) torch.intensity *= 1.55
+    const disturbance =
+      run?.watcher && (run.watcher.rushing || Math.cos((t - run.watcher.start) * 12) > 0.69)
+    if (run) torch.intensity *= disturbance ? 0.31 : outside ? 1.55 : 1.19
     camera.getWorldDirection(vec)
     hand(t, p.steps, on && !clip && !scare && !run?.ride, p.battery, settings.bob)
     torch.distance = run?.ride ? 38 : 21
@@ -543,7 +555,11 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     }
     renderer.shadowMap.autoUpdate = L >= 3 && settings.quality > 0 && budget < 2 && on
     torch.castShadow = L >= 3 && settings.quality > 0 && budget < 2
-    const nearest = (run ? run.lamps : map.lamps).slice().sort((a, b) => range(pos, a) - range(pos, b))
+    const lampDistance = (a: (typeof map.lamps)[number]) =>
+      run ? (a.x - pos.x) ** 2 + (a.z - pos.z) ** 2 + (a.y - camera.position.y) ** 2 : range(pos, a)
+    const nearest = (run ? run.lamps : map.lamps)
+      .slice()
+      .sort((a, b) => lampDistance(a) - lampDistance(b))
     lights.forEach((l, i) => {
       const a = nearest[i]
       if (!a) {
@@ -553,10 +569,13 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
       l.position.set(run ? a.x : 2 * a.x, a.y, run ? a.z : 2 * a.z)
       l.color.set(a.color)
       const failing = a.z === -16 && Math.sin(t * 1.74) + Math.cos(t * 4.24) > 1.32
-      l.intensity = L >= 3 ? 1.85 * a.power * (failing ? 0.15 : 1 + 0.029 * Math.sin(8 * t + a.x)) : 0
+      l.intensity =
+        L >= 3 ? 1.85 * a.power * (failing ? 0.15 : 1 + 0.029 * Math.sin(8 * t + a.x)) : 0
+      if (run?.indoor) l.intensity *= disturbance ? 0.18 : 0.68
     })
     water.visible = !run && pos.x > 22 && L >= 5
     water.material.uniforms.time.value = t
+    if (run) run.land.waveTime.value = t
     if (p.hidden && !clip) {
       camera.position.y = 1.45
     }
@@ -601,7 +620,7 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
     un.hurt.value = hurt
     renderer.info.reset()
     renderer.setRenderTarget(hdr)
-    const actor = [girl, ...shades, doctor][kind]
+    const actor = [girl, ...shades, doctor, watcher.root][kind]
     if (scare) fright.add(actor)
     renderer.render(scene, camera)
     if (scare) {
@@ -617,6 +636,14 @@ export async function build(canvas: HTMLCanvasElement, settings: Record<string, 
         -(masked ? 1.57 : [0.54, 0.79, 0.79, 1.95][kind]) - rush * 3,
       )
       actor.rotation.y = Math.sin(16 * elapsed) * 0.12
+      if (kind === 4) {
+        actor.position.set(
+          0.018 * Math.sin(41 * elapsed),
+          -1.618,
+          -0.82 - rush * 1.9 + 0.063 * Math.sin(elapsed * 15),
+        )
+        actor.rotation.y = 0.055 * Math.sin(elapsed * 22)
+      }
       renderer.autoClear = false
       renderer.clearDepth()
       renderer.render(fright, closeup)

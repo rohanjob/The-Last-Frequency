@@ -213,7 +213,10 @@ function finishClip() {
     void drama.speak('prelude')
   }
   if (clip === 'forest' || clip === 'graves')
-    say('Gold ◆ Objective     Green ◆ Shelter     Red ● Vale     Blue ● Iris     Violet ● Shades', 6)
+    say(
+      'Gold ◆ Objective     Green ◆ Shelter     Red ● Vale     Blue ● Iris     Violet ● Shades',
+      6,
+    )
   if (clip === 'doctor') say('Q  Throw a noise lure     •     C  Crouch     •     E  Hide', 6)
   if (clip === 'lab') say('Reverse the digits of 91.6 MHz.', 7)
 }
@@ -252,7 +255,9 @@ function atlas() {
       Math.abs(Math.round(p.z)) +
       (p.z > 0 ? ' S' : ' N'),
     'Field map',
-    '<canvas id="atlas" width="880" height="320"></canvas><p>Red • Doctor　 Blue • Iris　 Green • Survivor<br>Cyan • Car　 Purple • Bike　 Gold • Beacon</p>',
+    `<div class="chart-tools"><span>Click terrain to place a beacon</span><button id="magnify">Zoom in +</button></div>
+    <canvas id="atlas" width="1080" height="540" aria-label="North-up relief map"></canvas>
+    <div class="map-key">${['Doctor', 'Iris', 'Watcher', 'Survivor', 'Car', 'Bike', 'Beacon'].map((name, i) => '<span style="--ink:' + ['#ff424f', '#73ceff', '#ff86ac', '#53efaf', '#64f1ff', '#e495ff', '#ffcb56'][i] + '">' + name + '</span>').join('')}</div>`,
     [
       ...[...districts, 'Sports car', 'Mountain bike'].map((d, i): Choice => [
         d,
@@ -272,13 +277,15 @@ function atlas() {
     ],
     'bag',
   )
-  run.atlas(el('atlas') as HTMLCanvasElement)
+  run.atlas(el('atlas') as HTMLCanvasElement, resume)
 }
 addEventListener('pagehide', () => endless?.save())
 function begin(load = false, chapter = -1) {
   audio.start()
   capture()
-  p = load ? JSON.parse(localStorage.getItem(chapter > 0 ? saveKey + '.' + chapter : saveKey)!) : fresh()
+  p = load
+    ? JSON.parse(localStorage.getItem(chapter > 0 ? saveKey + '.' + chapter : saveKey)!)
+    : fresh()
   h.reset(p)
   if (p.stage === 10 && tier(p.x) === 4 && !p.open.includes('escape')) p.open.push('escape')
   scare = 0
@@ -423,7 +430,9 @@ function controls(home: boolean) {
       'W A S D': 'Move',
       'Mouse / arrows': 'Look',
       'Shift / C': 'Sprint / crouch',
-      E: endless ? 'Recruit • door • supplies • enter or exit vehicle' : 'Use • hide • leave locker',
+      E: endless
+        ? 'Recruit • door • supplies • enter or exit vehicle'
+        : 'Use • hide • leave locker',
       'F / B': 'Flashlight / battery',
       'H / Q': 'Treat wounds / throw lure',
       Tab: endless ? 'Field map & beacons' : 'Inventory & clues',
@@ -877,7 +886,10 @@ function tick(dt: number) {
   injury = Math.max(0, injury - dt)
   if (textTime <= 0) el('message').textContent = ''
   if (!endless?.ride) p.yaw += (down('ArrowLeft') - down('ArrowRight')) * dt * 2.2
-  p.pitch = Math.max(-1.4, Math.min(1.4, p.pitch + (down('ArrowUp') - down('ArrowDown')) * dt * 1.2))
+  p.pitch = Math.max(
+    -1.4,
+    Math.min(1.4, p.pitch + (down('ArrowUp') - down('ArrowDown')) * dt * 1.2),
+  )
   const f = down('KeyW') - down('KeyS'),
     r = down('KeyD') - down('KeyA'),
     walk = !!(f || r) && !p.hidden
@@ -890,14 +902,23 @@ function tick(dt: number) {
         : 3.2
     : (run ? 4.8 : p.crouch ? 1.26 : 2.54) * (area(p) === 'Flooded basement' ? 0.85 : 1)
   p.stamina = Math.max(0, Math.min(100, p.stamina + dt * (run ? -7.5 : 9)))
-  if (endless?.ride) endless.drive(dt, f, r + down('ArrowRight') - down('ArrowLeft'), !!down('Space'))
+  if (endless?.ride)
+    endless.drive(dt, f, r + down('ArrowRight') - down('ArrowLeft'), !!down('Space'))
   else if (walk) {
     const a = p.yaw - Math.atan2(r, f)
     if (!endless) move(p, (-Math.sin(a) * dt * speed) / 2, (-Math.cos(a) * dt * speed) / 2, p.open)
     p.steps += dt * speed * 4
     stepTime -= dt
     if (stepTime <= 0) {
-      cue(!endless && area(p) === 'Flooded basement' ? 'splash' : 'step')
+      cue(
+        endless
+          ? endless.flooded
+            ? 'splash'
+            : 'step'
+          : area(p) === 'Flooded basement'
+            ? 'splash'
+            : 'step',
+      )
       stepTime = run ? 0.29 : p.crouch ? 0.68 : 0.47
     }
   }
@@ -1002,7 +1023,10 @@ function tick(dt: number) {
           i.label
         : '',
   )
-  set('threat', p.hidden ? 'Concealed' : h.state === 'chase' ? '● Pursuit' : p.crouch ? 'Crouching' : '')
+  set(
+    'threat',
+    p.hidden ? 'Concealed' : h.state === 'chase' ? '● Pursuit' : p.crouch ? 'Crouching' : '',
+  )
   set(
     'stats',
     '✚ ' +
