@@ -21,6 +21,7 @@ for (const name of fs.readdirSync(dist)) {
 }
 const html = read('index.html')
   .toString()
+  .replace('<html lang="en">', '<html lang="en" data-portable>')
   .replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/, (_, name) => {
     const css = read(name)
       .toString()
@@ -48,4 +49,8 @@ const licenses = fs
 fs.writeFileSync(
   'The-Last-Frequency-realistic.html',
   html + '\n<!--\n' + licenses.replace(/--+/g, '-') + '\n-->',
+)
+fs.writeFileSync(
+  'game/portable.js',
+  "location.replace(new URL('../The-Last-Frequency-realistic.html', document.currentScript.src).href)\n",
 )

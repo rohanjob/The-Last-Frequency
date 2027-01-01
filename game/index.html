@@ -5,6 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>The Last Frequency</title>
     <link rel="icon" href="data:," />
+    <script>
+      // Direct file opens cannot run the Vite entry point. The portable builder
+      // installs a local launcher alongside this page and marks its own HTML.
+      if (location.protocol === 'file:' && !document.documentElement.hasAttribute('data-portable')) {
+        document.documentElement.style.background = '#0b1115'
+        document.documentElement.style.color = '#e9e7df'
+        document.documentElement.style.font = '18px system-ui'
+        const launch = document.createElement('script')
+        launch.src = new URL(location.pathname.endsWith('/dist/index.html') ? '../portable.js' : 'portable.js', location.href).href
+        document.head.append(launch)
+        document.addEventListener('DOMContentLoaded', () => {
+          document.body.innerHTML = '<main style="max-width:36rem;margin:15vh auto;padding:2rem"><h1>The Last Frequency</h1><p>Opening the offline game…</p><p>For a fresh source download, run <code>npm ci</code> and <code>npm run portable</code> in the project folder first.</p><a style="color:#ff9280" href="https://the-last-frequency-opal.vercel.app/">Play online</a></main>'
+        })
+      }
+    </script>
   </head>
   <body>
     <canvas id="world"></canvas>

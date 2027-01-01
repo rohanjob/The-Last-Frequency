@@ -4,6 +4,7 @@
 /node_modules/
 /.tools/
 /game/dist/
+/game/portable.js
 .env*
 /*.zip
 /*.html

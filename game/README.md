@@ -4,7 +4,7 @@ Some signals were never meant to be heard.
 
 ## Play on Windows
 
-After running `npm ci` and `npm run build`, double-click **Play.cmd** in the project root with Node.js 22.12 or newer installed. Keep its window open while playing. The launcher serves only the production files on [127.0.0.1](http://127.0.0.1:4173/). Use desktop Chrome or another WebGL 2 browser. No additional packages, login or API connection are needed to play. If a tab does not open, use the link above. Stop the local server with Ctrl+C.
+Double-click **Play.cmd** in the project root. It prefers the standalone copy, starts a local server if only a regular build is present, and opens the online game for a fresh source download. To build the standalone copy with Node.js 22.12 or newer, run `npm ci` and `npm run portable` from the project root. Then you can open **The-Last-Frequency-realistic.html** or **game/index.html** offline. Use desktop Chrome or another WebGL 2 browser. Saves are separate for each browser profile and address. To continue a localhost save, run `npm start` and play at [127.0.0.1 on port 4173](http://127.0.0.1:4173/).
 
 The game includes close-up jump scares, flickering lights, lightning, pursuit and sudden sounds. Start at a comfortable volume.
 

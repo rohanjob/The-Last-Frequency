@@ -34,7 +34,11 @@ npm run build
 npm start
 ```
 
-Visit [127.0.0.1 on port 4173](http://127.0.0.1:4173/) if a browser does not open. Keep the terminal open and press Ctrl+C to stop. Windows users can also launch the built game with **Play.cmd**. For a standalone file, run `npm run portable` and open `The-Last-Frequency-realistic.html`. No API keys or external asset services are needed.
+Visit [127.0.0.1 on port 4173](http://127.0.0.1:4173/) if a browser does not open. Keep the terminal open and press Ctrl+C to stop.
+
+For offline play, run `npm run portable` and open `The-Last-Frequency-realistic.html`. That file can travel on its own. In the project folder, double-clicking either `game/index.html` or `game/dist/index.html` also launches the portable copy after this build. Run the portable build again after changing the game.
+
+On Windows, **Play.cmd** opens the portable copy first, then tries a local build if the portable file is absent. With a fresh source download and no builds, it opens the [online game](https://the-last-frequency-opal.vercel.app/).
 
 **Saves** stay in the current browser profile at the address where you play. A portable file, the development server and the production server can each have different checkpoints. Use the same address to continue. Starting a new game or replaying a chapter replaces your checkpoint.
 
