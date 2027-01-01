@@ -118,6 +118,8 @@ The visual pass uses ideas 3, 4, 7, 8, 12, 14, 16, 17, 18, 23, 25, 27, 32, 33, 3
 
 ## Assets and credits
 
+For future character modeling, see the [Humanoit workflow](docs/humanoit-workflow.md). Its editor and skills are available locally. Character exports require separate asset rights review before they enter a public build.
+
 Five scenery models were generated with [Tripo AI](https://www.tripo3d.ai). The cedar and dead oak use simplified meshes with custom vertex colors and wood surface detail. The wreck, wheelchair and cemetery angel have embedded color textures. See the [model credits](game/licenses/Tripo.txt). The drivable vehicles are built in [vehicles.ts](game/src/vehicles.ts). Run `node game/tests/road.mjs` after building to exercise driving, cycling, save restoration and the hospital mission.
 
 The public game builds its characters from original geometry. Optional private character files, credentials, local exports and dependencies are excluded from Git. The artwork was created with OpenAI image generation. Voices use synthesized speech. The project uses Three.js, fflate, IBM Plex Mono and Oswald. See [third-party notices](game/licenses).
